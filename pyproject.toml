@@ -1,6 +1,6 @@
 [project]
 name = "tabwright"
-version = "0.1.0"
+version = "0.1.1"
 description = "Browser session manager: windows, tab groups, tabs and extensions as a browser-neutral model"
 readme = "README.md"
 license = "MIT"
