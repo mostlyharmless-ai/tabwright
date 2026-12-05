@@ -30,7 +30,9 @@ Firefox media modules) are out of scope.
 Stable documented JSON for every command; `--dry-run` prints the change; idempotent where
 the operation allows; meaningful exit codes; no prompts without a TTY; the model and the
 library are plain files readable without the tool; `tabwright schema` prints the schema.
-An MCP server is a thin later wrapper.
+An MCP server is a thin later wrapper. `list --file FILE --json` is a compatibility surface:
+scheduled archivers consume it, so a change to the model's JSON shape needs a schema version
+bump and a note here before it ships.
 
 ## Tools (plugin registry, declared scope: tab | group | window | session)
 
