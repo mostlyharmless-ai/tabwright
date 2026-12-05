@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --extra gui --extra agent
+      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests
+      - run: node --check src/tabwright/extension/background.js
+      # Qt offscreen needs the EGL/GL runtime libraries even without a display
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libdbus-1-3
+      - run: uv run pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
