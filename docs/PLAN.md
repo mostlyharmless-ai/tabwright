@@ -79,11 +79,16 @@ Whether Brave inherited Chrome 136's restriction of remote debugging on the defa
 profile (moot while the live path is the extension). Brave 157 (1.99.57) still honours
 `--load-extension` (verified 2026-12-05).
 
-## Open verifications (Firefox)
+## Firefox live bridge (verified 2026-12-05)
 
-Loading the extension temporarily in Firefox (about:debugging) and confirming the snap's
-WebExtensions portal launches the host; `management.setEnabled` behaviour there. Policy
-file paths assume deb/snap Firefox and Linux Chromium defaults.
+Snap Firefox 161 with the extension loaded temporarily via about:debugging: the
+WebExtensions portal (xdg-desktop-portal 1.21) launched the host from
+`~/.mozilla/native-messaging-hosts`; status, snapshot, colour, moves, rename, collapse, new
+tab and new window pushes, extension listing and `management.setEnabled` (theme switch) all
+worked unchanged from the Chromium path. Firefox reports window x/y as 0 under Wayland like
+Chromium. A permanent install needs a signed build (AMO unlisted) or Developer Edition;
+until then the temporary load lasts one browser session. Policy file paths assume deb/snap
+Firefox and Linux Chromium defaults.
 
 ## Known limits of the live path
 

@@ -91,7 +91,7 @@ instead of its session file, and `--apply` writes back into the running browser.
 
 ```sh
 tabwright live install -b brave        # host manifest + wrapper; prints the extension dir
-tabwright live install -b firefox      # same for Firefox: ~/.mozilla/native-messaging-hosts
+tabwright live install -b firefox      # Firefox: then about:debugging > Load Temporary Add-on (unsigned)
 # load that dir unpacked (brave://extensions, Developer mode) or pass --load-extension=DIR
 tabwright live status -b brave
 tabwright list --live --tabs
