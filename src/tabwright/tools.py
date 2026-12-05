@@ -1,0 +1,287 @@
+"""Tool registry. A tool declares the node kinds it accepts and whether it transforms.
+
+Read-only tools return a report. Transforms mutate the node in place and return a
+report of what changed; the CLI then emits the session through the usual sinks.
+"""
+
+from __future__ import annotations
+
+import collections
+import concurrent.futures
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from tabwright import model
+from tabwright.model import Group, Node, Session, Tab, Window
+
+Report = dict[str, Any]
+
+
+@dataclass
+class Tool:
+    name: str
+    fn: Callable[..., Report]
+    scopes: tuple[str, ...]
+    transform: bool
+    help: str
+    options: dict[str, dict] = None  # argparse add_argument kwargs by flag
+
+
+REGISTRY: dict[str, Tool] = {}
+
+
+def tool(name: str, scopes: tuple[str, ...], transform: bool = False, options: dict | None = None):
+    def deco(fn):
+        REGISTRY[name] = Tool(
+            name, fn, scopes, transform, (fn.__doc__ or "").strip().splitlines()[0], options or {}
+        )
+        return fn
+
+    return deco
+
+
+def containers(node: Node) -> list[list]:
+    """Every list that directly holds tabs within ``node``: window item lists and group tab lists."""
+    if isinstance(node, Session):
+        return [c for w in node.windows for c in containers(w)]
+    if isinstance(node, Window):
+        return [node.items, *[g.tabs for g in node.groups()]]
+    if isinstance(node, Group):
+        return [node.tabs]
+    raise TypeError("a tab has no containers")
+
+
+def tabs_of(node: Node) -> list[Tab]:
+    if isinstance(node, Tab):
+        return [node]
+    if isinstance(node, Group):
+        return list(node.tabs)
+    return node.tabs()
+
+
+def domain(url: str) -> str:
+    return urllib.parse.urlsplit(url).netloc.lower().removeprefix("www.")
+
+
+# ---------------------------------------------------------------- read-only
+
+
+@tool("find-duplicates", ("session", "window", "group"))
+def find_duplicates(node: Node, **_) -> Report:
+    """Report URLs that occur more than once within the scope."""
+    seen = collections.defaultdict(list)
+    for t in tabs_of(node):
+        seen[t.url].append(t.title)
+    dups = {u: ts for u, ts in seen.items() if len(ts) > 1}
+    return {"duplicates": dups, "count": sum(len(v) - 1 for v in dups.values())}
+
+
+@tool("stats", ("session", "window", "group"))
+def stats(node: Node, **_) -> Report:
+    """Count tabs per domain, plus totals."""
+    tabs = tabs_of(node)
+    by_domain = collections.Counter(domain(t.url) for t in tabs)
+    out = {"tabs": len(tabs), "domains": len(by_domain), "by_domain": dict(by_domain.most_common())}
+    if isinstance(node, (Session, Window)):
+        out["groups"] = sum(len(w.groups()) for w in (node.windows if isinstance(node, Session) else [node]))
+    return out
+
+
+@tool(
+    "export",
+    ("session", "window", "group", "tab"),
+    options={"--format": {"choices": ["md", "urls"], "default": "md"}},
+)
+def export(node: Node, format: str = "md", **_) -> Report:
+    """Render the scope as markdown (groups as headings) or a plain URL list."""
+    if format == "urls":
+        return {"text": "\n".join(t.url for t in tabs_of(node)) + "\n"}
+    lines = []
+
+    def tab_line(t: Tab) -> str:
+        return f"- [{t.title or t.url}]({t.url})"
+
+    def window(w: Window, i: int):
+        lines.append(f"## Window {i}")
+        for it in w.items:
+            if isinstance(it, Group):
+                lines.append(f"\n### {it.title or '(untitled group)'}")
+                lines.extend(tab_line(t) for t in it.tabs)
+            else:
+                lines.append(tab_line(it))
+        lines.append("")
+
+    if isinstance(node, Session):
+        for i, w in enumerate(node.windows):
+            window(w, i)
+    elif isinstance(node, Window):
+        window(node, 0)
+    elif isinstance(node, Group):
+        lines.append(f"### {node.title}")
+        lines.extend(tab_line(t) for t in node.tabs)
+    else:
+        lines.append(tab_line(node))
+    return {"text": "\n".join(lines).strip() + "\n"}
+
+
+def _probe(url: str, timeout: float) -> dict:
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "tabwright/0.1"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return {"url": url, "status": r.status, "final_url": r.geturl()}
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 405):  # servers that refuse HEAD get one GET
+            try:
+                with urllib.request.urlopen(
+                    urllib.request.Request(url, headers=req.headers), timeout=timeout
+                ) as r:
+                    return {"url": url, "status": r.status, "final_url": r.geturl()}
+            except urllib.error.HTTPError as e2:
+                return {"url": url, "status": e2.code}
+            except Exception as e2:  # noqa: BLE001
+                return {"url": url, "status": None, "error": str(e2)}
+        return {"url": url, "status": e.code}
+    except Exception as e:  # noqa: BLE001
+        return {"url": url, "status": None, "error": str(e)[:200]}
+
+
+@tool(
+    "check-urls",
+    ("session", "window", "group", "tab"),
+    options={"--timeout": {"type": float, "default": 10.0}, "--workers": {"type": int, "default": 8}},
+)
+def check_urls(node: Node, timeout: float = 10.0, workers: int = 8, **_) -> Report:
+    """Probe each URL (HEAD, falling back to GET) and report status, redirects and failures."""
+    urls = sorted({t.url for t in tabs_of(node) if t.url.startswith(("http://", "https://"))})
+    with concurrent.futures.ThreadPoolExecutor(workers) as ex:
+        results = list(ex.map(lambda u: _probe(u, timeout), urls))
+    bad = [r for r in results if r["status"] is None or r["status"] >= 400]
+    moved = [r for r in results if r.get("final_url") not in (None, r["url"])]
+    return {"checked": len(results), "bad": bad, "redirected": moved, "results": results}
+
+
+# ---------------------------------------------------------------- transforms
+
+TRACKING = {
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content",
+    "utm_id",
+    "fbclid",
+    "gclid",
+    "dclid",
+    "msclkid",
+    "mc_cid",
+    "mc_eid",
+    "igshid",
+    "ref_src",
+    "ref_url",
+    "_hsenc",
+    "_hsmi",
+    "vero_id",
+    "yclid",
+    "si",
+}
+
+
+@tool("dedupe", ("session", "window", "group"), transform=True)
+def dedupe(node: Node, **_) -> Report:
+    """Remove later tabs whose URL already appeared earlier in the scope."""
+    seen: set[str] = set()
+    removed = []
+    for c in containers(node):
+        keep = []
+        for it in c:
+            if isinstance(it, Tab):
+                if it.url in seen:
+                    removed.append(it.url)
+                    continue
+                seen.add(it.url)
+            keep.append(it)
+        c[:] = keep
+    return {"removed": removed, "count": len(removed)}
+
+
+@tool("strip-tracking-params", ("session", "window", "group", "tab"), transform=True)
+def strip_tracking_params(node: Node, **_) -> Report:
+    """Drop utm_* and similar click-tracking query parameters from URLs."""
+    changed = []
+    for t in tabs_of(node):
+        parts = urllib.parse.urlsplit(t.url)
+        q = [
+            (k, v)
+            for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+            if k not in TRACKING
+        ]
+        new = urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(q)))
+        if new != t.url:
+            changed.append({"from": t.url, "to": new})
+            t.url = new
+    return {"changed": changed, "count": len(changed)}
+
+
+@tool(
+    "sort",
+    ("session", "window", "group"),
+    transform=True,
+    options={"--by": {"choices": ["domain", "title", "url"], "default": "domain"}},
+)
+def sort(node: Node, by: str = "domain", **_) -> Report:
+    """Sort tabs within each container by domain, title or URL; groups keep their position."""
+    key = {
+        "domain": lambda t: (domain(t.url), t.url),
+        "title": lambda t: t.title.lower(),
+        "url": lambda t: t.url,
+    }[by]
+    for c in containers(node):
+        tabs = [it for it in c if isinstance(it, Tab)]
+        tabs.sort(key=key)
+        it_tabs = iter(tabs)
+        c[:] = [next(it_tabs) if isinstance(it, Tab) else it for it in c]
+    return {"sorted_by": by}
+
+
+@tool(
+    "group-by-domain",
+    ("session", "window"),
+    transform=True,
+    options={"--min": {"type": int, "default": 2, "help": "minimum tabs per domain to form a group"}},
+)
+def group_by_domain(node: Node, min: int = 2, **_) -> Report:
+    """Collect ungrouped tabs sharing a domain into a new group per domain."""
+    made = []
+    for w in node.windows if isinstance(node, Session) else [node]:
+        loose = [it for it in w.items if isinstance(it, Tab)]
+        by = collections.defaultdict(list)
+        for t in loose:
+            by[domain(t.url)].append(t)
+        for d, ts in by.items():
+            if len(ts) < min:
+                continue
+            for t in ts:
+                w.items.remove(t)
+            w.items.append(Group(title=d, tabs=ts))
+            made.append({"domain": d, "tabs": len(ts)})
+    return {"groups": made, "count": len(made)}
+
+
+def move(session: Session, src: str, dst: str) -> Report:
+    """Move a tab or group (src path) into a window or group (dst path), appended at the end."""
+    node = model.find(session, src)
+    target = model.find(session, dst)
+    if isinstance(node, Window) or isinstance(target, Tab):
+        raise SystemExit("move: source must be a tab or group, destination a window or group")
+    if isinstance(node, Group) and isinstance(target, Group):
+        raise SystemExit("move: a group cannot go inside a group")
+    for c in containers(session):
+        if node in c:
+            c.remove(node)
+            break
+    (target.items if isinstance(target, Window) else target.tabs).append(node)
+    return {"moved": src, "to": dst}

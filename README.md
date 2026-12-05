@@ -4,9 +4,10 @@ Browser session manager. Windows, tab groups, tabs (and, soon, extensions) as a
 browser-neutral model you can inspect, edit, save as named sets, recompose and
 write back, from a CLI, a desktop GUI, or an agent.
 
-Status: Phase 0. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) offline
-session read and write, process control, and a CLI. Firefox, the GUI, tools and
-the live companion extension are planned; see `docs/PLAN.md`.
+Status: Phase 1. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) offline
+session read and write, process control, a CLI, a tool registry with starter tools,
+and a library of named sets. Firefox, the GUI and the live companion extension are
+planned; see `docs/PLAN.md`.
 
 ## Install
 
@@ -33,6 +34,38 @@ group, `w0/t5` fifth tab of the window counting through groups.
 
 Every command that produces a session accepts `--json`, `--out FILE` (SNSS),
 `--apply` (into the stopped browser's profile) or `--dry-run`.
+
+## Tools
+
+Each tool is a subcommand that takes an optional scope path (default: the whole
+session) and refuses scopes it does not apply to. `tabwright tools` lists them.
+
+| Tool | Kind | Scopes |
+|---|---|---|
+| `find-duplicates` | report | session, window, group |
+| `stats` | report | session, window, group |
+| `export --format md\|urls` | report | session, window, group, tab |
+| `check-urls --timeout --workers` | report | session, window, group, tab |
+| `dedupe` | transform | session, window, group |
+| `strip-tracking-params` | transform | session, window, group, tab |
+| `sort --by domain\|title\|url` | transform | session, window, group |
+| `group-by-domain --min N` | transform | session, window |
+| `move SRC DST` | transform | tab or group into window or group |
+| `drop PATH [--rescue-to W]` | transform | window, group, tab |
+
+```sh
+tabwright find-duplicates w2 --json
+tabwright dedupe w2 --dry-run                   # shows what would change, writes nothing
+tabwright check-urls w0/g3                      # dead and redirected URLs in one group
+tabwright export w1 > vercel-tabs.md
+```
+
+Reports print as JSON with `--json`; transforms print their report to stderr and
+the resulting session through the chosen sink. Adding a tool is one decorated
+function in `tools.py`; the CLI, scope checks and help text follow from the registry.
+
+Library: `save NAME [PATH]`, `library`, `show NAME`, `rename OLD NEW`, `delete NAME`,
+`compose NAME... [--separate]`.
 
 ## How the write path works
 

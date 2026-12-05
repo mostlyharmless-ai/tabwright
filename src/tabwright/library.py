@@ -33,3 +33,20 @@ def names() -> list[tuple[str, str]]:
     for p in sorted(library_dir().glob("*.json")):
         out.append((p.stem, model.loads(p.read_text()).__class__.__name__.lower()))
     return out
+
+
+def rename(old: str, new: str) -> Path:
+    src = library_dir() / f"{old}.json"
+    dst = library_dir() / f"{new}.json"
+    if not src.exists():
+        raise SystemExit(f"no saved set named {old!r}")
+    if dst.exists():
+        raise SystemExit(f"{new!r} already exists")
+    return src.rename(dst)
+
+
+def delete(name: str) -> None:
+    path = library_dir() / f"{name}.json"
+    if not path.exists():
+        raise SystemExit(f"no saved set named {name!r}")
+    path.unlink()

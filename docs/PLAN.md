@@ -43,7 +43,9 @@ of tabs whose URL exists nowhere else).
 0. **Scaffold and port** (done 2026-12-05): model, Chromium SNSS read/parse/build/write,
    profile discovery, process control, CLI `list drop save library show compose stop start`,
    tests, end-to-end check against a throwaway Brave profile.
-1. **Tools and library**: registry, starter tools, library rename/delete.
+1. **Tools and library** (done 2026-12-05): registry driving CLI subcommands with scope checks;
+   find-duplicates, stats, export, check-urls, dedupe, strip-tracking-params, sort,
+   group-by-domain, move; library rename and delete.
 2. **GUI**: tree with drag-and-drop, tool context menus by node kind, browser and profile
    selector, running-state indicator with stop/start, library pane.
 2b. **Companion extension** and native messaging host: live windows, groups, tabs, extensions.

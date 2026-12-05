@@ -9,10 +9,11 @@ Default sink is a tree listing.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-from tabwright import adapters, library, model
+from tabwright import adapters, library, model, tools
 from tabwright.adapters import chromium
 
 
@@ -162,6 +163,49 @@ def cmd_start(a):
     print(f"started {a.browser} pid {pid}", file=sys.stderr)
 
 
+def cmd_tool(a):
+    t = tools.REGISTRY[a.cmd]
+    s = load_session(a)
+    node = model.find(s, a.path) if a.path else s
+    kind = model.KINDS[type(node)]
+    if kind not in t.scopes:
+        raise SystemExit(f"{t.name} works on {', '.join(t.scopes)}, not on a {kind}")
+    opts = {k.lstrip("-").replace("-", "_"): getattr(a, k.lstrip("-").replace("-", "_")) for k in t.options}
+    report = t.fn(node, **opts)
+    if t.transform:
+        print(json.dumps(report, ensure_ascii=False) if a.json else _summary(report), file=sys.stderr)
+        emit(s, a)
+    elif "text" in report:
+        sys.stdout.write(report["text"])
+    elif a.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(_summary(report))
+
+
+def _summary(report: dict) -> str:
+    lines = []
+    for k, v in report.items():
+        if isinstance(v, (list, dict)) and len(v) > 12:
+            lines.append(f"{k}: {len(v)} items (use --json for all)")
+        else:
+            lines.append(f"{k}: {json.dumps(v, ensure_ascii=False)}")
+    return "\n".join(lines)
+
+
+def cmd_move(a):
+    s = load_session(a)
+    tools.move(s, a.src, a.dst)
+    emit(s, a)
+
+
+def cmd_tools(a):
+    for t in tools.REGISTRY.values():
+        print(
+            f"{t.name:22s} {'transform' if t.transform else 'report   '}  {','.join(t.scopes):28s} {t.help}"
+        )
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="tabwright", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -199,6 +243,37 @@ def main(argv=None) -> None:
     p.add_argument("names", nargs="+")
     p.add_argument("--separate", action="store_true", help="one window per group/tab set")
     p.set_defaults(fn=cmd_compose)
+
+    p = sub.add_parser("move", help="move a tab or group (SRC) into a window or group (DST)")
+    _source(p)
+    _sink(p)
+    p.add_argument("src")
+    p.add_argument("dst")
+    p.set_defaults(fn=cmd_move)
+
+    p = sub.add_parser("rename", help="rename a named set")
+    p.add_argument("old")
+    p.add_argument("new")
+    p.set_defaults(fn=lambda a: library.rename(a.old, a.new))
+
+    p = sub.add_parser("delete", help="delete a named set")
+    p.add_argument("name")
+    p.set_defaults(fn=lambda a: library.delete(a.name))
+
+    p = sub.add_parser("tools", help="list tools with their scopes")
+    p.set_defaults(fn=cmd_tools)
+
+    for t in tools.REGISTRY.values():
+        p = sub.add_parser(t.name, help=f"{t.help} [{', '.join(t.scopes)}]")
+        _source(p)
+        if t.transform:
+            _sink(p)
+        else:
+            p.add_argument("--json", action="store_true")
+        p.add_argument("path", nargs="?", help="scope node (default: whole session)")
+        for flag, kw in t.options.items():
+            p.add_argument(flag, **kw)
+        p.set_defaults(fn=cmd_tool)
 
     p = sub.add_parser("stop", help="stop the browser")
     _source(p)
