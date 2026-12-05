@@ -1,0 +1,218 @@
+"""tabwright command line.
+
+Sources: ``--browser NAME [--profile P]`` (newest live session file) or ``--file SNSS``.
+Sinks for commands that produce a session: ``--json`` (model to stdout), ``--out FILE``
+(SNSS file), ``--apply`` (write into the browser profile; browser must be stopped).
+Default sink is a tree listing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from tabwright import adapters, library, model
+from tabwright.adapters import chromium
+
+
+def _source(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument("--browser", "-b", default="brave")
+    ap.add_argument("--profile", "-p", default="Default")
+    ap.add_argument("--data-dir", type=Path, help="override the browser's user data dir")
+    ap.add_argument("--file", "-f", type=Path, help="read this SNSS file instead of the live profile")
+
+
+def _sink(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument("--json", action="store_true", help="print the model as JSON")
+    ap.add_argument("--out", "-o", type=Path, help="write an SNSS session file")
+    ap.add_argument("--apply", action="store_true", help="write into the browser profile (browser stopped)")
+    ap.add_argument("--dry-run", action="store_true", help="describe the change, write nothing")
+
+
+def load_session(a) -> model.Session:
+    if a.file:
+        return chromium.read(a.file, browser=a.browser)
+    adapters.get(a.browser)
+    return chromium.read(
+        chromium.newest_session_file(chromium.sessions_dir(a.browser, a.profile, a.data_dir)),
+        browser=a.browser,
+    )
+
+
+def tree(s: model.Session, tabs: bool = False) -> str:
+    lines = []
+    for wi, w in enumerate(s.windows):
+        lines.append(f"w{wi}: {len(w.tabs())} tabs, {len(w.groups())} groups")
+        for ii, it in enumerate(w.items):
+            if isinstance(it, model.Group):
+                lines.append(
+                    f"  g{ii} [{it.title}] {it.color}{' collapsed' if it.collapsed else ''} ({len(it.tabs)})"
+                )
+                if tabs:
+                    lines.extend(f"      {t.title[:60]} | {t.url[:90]}" for t in it.tabs)
+            elif tabs:
+                lines.append(f"  {'*' if it.active else ' '} {t_short(it)}")
+    return "\n".join(lines)
+
+
+def t_short(t: model.Tab) -> str:
+    return f"{t.title[:60]} | {t.url[:90]}"
+
+
+def emit(s: model.Session, a, note: str = "") -> None:
+    if a.dry_run:
+        print(note or "dry run; would write:", file=sys.stderr)
+        print(tree(s), file=sys.stderr)
+        return
+    if a.json:
+        sys.stdout.write(model.dumps(s))
+    elif a.out:
+        from tabwright.adapters import snss
+
+        snss.write_commands(str(a.out), snss.build(s))
+        print(f"wrote {a.out}", file=sys.stderr)
+    elif a.apply:
+        if chromium.pids(a.browser, a.data_dir):
+            raise SystemExit(f"{a.browser} is running; run `tabwright stop` first (use --force if hung)")
+        sdir = chromium.sessions_dir(a.browser, a.profile, a.data_dir)
+        out = chromium.write(s, sdir)
+        chromium.mark_crashed(sdir.parent)
+        print(f"wrote {out}; {a.browser} will offer to restore it on next start", file=sys.stderr)
+    else:
+        print(tree(s))
+    if note:
+        print(note, file=sys.stderr)
+
+
+def cmd_list(a):
+    s = load_session(a)
+    sys.stdout.write(model.dumps(s) if a.json else tree(s, a.tabs) + "\n")
+
+
+def cmd_drop(a):
+    s = load_session(a)
+    node = model.find(s, a.path)
+    rescued = []
+    if isinstance(node, model.Window):
+        if a.rescue_to:
+            target = model.find(s, a.rescue_to)
+            elsewhere = {t.url for w in s.windows if w is not node and w is not target for t in w.tabs()}
+            elsewhere |= {t.url for t in target.tabs()}
+            rescued = [t for t in node.tabs() if t.url not in elsewhere]
+            target.items.extend(rescued)
+        s.windows.remove(node)
+    else:
+        for w in s.windows:
+            if node in w.items:
+                w.items.remove(node)
+            for g in w.groups():
+                if node in g.tabs:
+                    g.tabs.remove(node)
+    note = "\n".join(f"rescued to {a.rescue_to}: {t.url}" for t in rescued)
+    emit(s, a, note)
+
+
+def cmd_save(a):
+    s = load_session(a)
+    node = model.find(s, a.path) if a.path else s
+    print(f"saved {model.KINDS[type(node)]} as {library.save(a.name, node)}", file=sys.stderr)
+
+
+def cmd_library(a):
+    for name, kind in library.names():
+        print(f"{name}\t{kind}")
+
+
+def cmd_show(a):
+    node = library.load(a.name)
+    if a.json or not isinstance(node, model.Session):
+        sys.stdout.write(model.dumps(node))
+    else:
+        print(tree(node, True))
+
+
+def cmd_compose(a):
+    """Assemble a session: sessions contribute windows, windows stay windows,
+    groups and tabs collect into one new window (or one each with --separate)."""
+    s = model.Session(browser=a.browser)
+    bucket = model.Window()
+    for name in a.names:
+        node = library.load(name)
+        if isinstance(node, model.Session):
+            s.windows.extend(node.windows)
+        elif isinstance(node, model.Window):
+            s.windows.append(node)
+        elif a.separate:
+            s.windows.append(model.Window(items=[node]))
+        else:
+            bucket.items.append(node)
+    if bucket.items:
+        s.windows.append(bucket)
+    emit(s, a)
+
+
+def cmd_stop(a):
+    ps = chromium.stop(a.browser, a.data_dir, force=a.force)
+    print(f"stopped {len(ps)} process(es): {ps}" if ps else f"{a.browser} not running", file=sys.stderr)
+
+
+def cmd_start(a):
+    pid = chromium.start(a.browser, a.data_dir, a.args)
+    print(f"started {a.browser} pid {pid}", file=sys.stderr)
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(prog="tabwright", description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("list", help="show windows, groups and tabs")
+    _source(p)
+    p.add_argument("--tabs", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_list)
+
+    p = sub.add_parser("drop", help="remove a window (w0), group (w0/g1) or tab (w0/t3, w0/g1/t0)")
+    _source(p)
+    _sink(p)
+    p.add_argument("path")
+    p.add_argument("--rescue-to", help="window to receive tabs whose URL exists nowhere else")
+    p.set_defaults(fn=cmd_drop)
+
+    p = sub.add_parser("save", help="save the session, or the node at PATH, as a named set")
+    _source(p)
+    p.add_argument("name")
+    p.add_argument("path", nargs="?")
+    p.set_defaults(fn=cmd_save)
+
+    p = sub.add_parser("library", help="list named sets")
+    p.set_defaults(fn=cmd_library)
+
+    p = sub.add_parser("show", help="print a named set")
+    p.add_argument("name")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_show)
+
+    p = sub.add_parser("compose", help="build a session from named sets")
+    _source(p)
+    _sink(p)
+    p.add_argument("names", nargs="+")
+    p.add_argument("--separate", action="store_true", help="one window per group/tab set")
+    p.set_defaults(fn=cmd_compose)
+
+    p = sub.add_parser("stop", help="stop the browser")
+    _source(p)
+    p.add_argument("--force", action="store_true", help="SIGKILL: leave session files exactly as on disk")
+    p.set_defaults(fn=cmd_stop)
+
+    p = sub.add_parser("start", help="start the browser")
+    _source(p)
+    p.add_argument("args", nargs="*")
+    p.set_defaults(fn=cmd_start)
+
+    a = ap.parse_args(argv)
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

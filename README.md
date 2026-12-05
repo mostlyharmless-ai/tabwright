@@ -1,0 +1,59 @@
+# tabwright
+
+Browser session manager. Windows, tab groups, tabs (and, soon, extensions) as a
+browser-neutral model you can inspect, edit, save as named sets, recompose and
+write back, from a CLI, a desktop GUI, or an agent.
+
+Status: Phase 0. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) offline
+session read and write, process control, and a CLI. Firefox, the GUI, tools and
+the live companion extension are planned; see `docs/PLAN.md`.
+
+## Install
+
+```sh
+uv tool install git+https://github.com/mostlyharmless-ai/tabwright
+# or, in a checkout
+uv sync && uv run tabwright --help
+```
+
+## Use
+
+```sh
+tabwright list -b brave --tabs                  # tree of the live profile's newest session
+tabwright stop -b brave --force                 # SIGKILL when hung: session files stay as on disk
+tabwright drop w3 --rescue-to w0 --apply        # remove a window, keep its unique tabs, write back
+tabwright start -b brave                        # browser offers to restore the edited session
+tabwright save work w0/g2                       # save a group as a named set
+tabwright compose work notes research --apply   # new session from three named sets
+tabwright list --json                           # the model, for scripts and agents
+```
+
+Node paths: `w0` window, `w0/g2` item 2 of window 0 (a group), `w0/g2/t1` tab in a
+group, `w0/t5` fifth tab of the window counting through groups.
+
+Every command that produces a session accepts `--json`, `--out FILE` (SNSS),
+`--apply` (into the stopped browser's profile) or `--dry-run`.
+
+## How the write path works
+
+Chromium offers no CLI or DevTools route to tab groups, so tabwright edits the
+`Session_*` SNSS file with the browser stopped, then marks the profile as crashed
+so the browser offers to restore on next launch. A forced stop leaves the files
+exactly as on disk; a graceful stop lets the browser rewrite them first.
+
+## Model
+
+```json
+{"kind": "session", "browser": "brave", "windows": [
+  {"kind": "window", "items": [
+    {"kind": "tab", "url": "...", "title": "...", "pinned": false, "active": true, "extra": {}},
+    {"kind": "group", "title": "work", "color": "blue", "collapsed": true, "tabs": [...], "extra": {}}
+  ], "extra": {}}
+], "extra": {}}
+```
+
+`extra` carries browser-specific identifiers; the model ignores it.
+
+## License
+
+MIT.

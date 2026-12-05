@@ -1,0 +1,57 @@
+# tabwright plan
+
+## Shape
+
+Python, one package, three surfaces over one core:
+
+- **Core**: browser-neutral model (`Session > Window > Tab | Group > Tab`, plus
+  `Profile > Extension`), browser adapters, a tool registry, a library of named sets.
+- **CLI** `tabwright`: every command takes `--json`; every transform takes `--dry-run`.
+- **GUI**: PySide6 tree over the same model, optional extra (`tabwright[gui]`).
+
+Two write paths feed the same model:
+
+- **Offline**: edit the browser's session files with the browser stopped. Primary,
+  because Chromium offers no CLI or DevTools route to tab groups.
+- **Live**: a companion WebExtension (MV3, polyfilled for Chromium and Firefox) using
+  `windows`, `tabs`, `tabGroups`, `management`, talking to the core over native
+  messaging. DevTools protocol is not used: no groups, pinning, reorder or extensions.
+
+## Extensions
+
+Node kind `Extension` under a profile: id, name, version, enabled, source, permissions.
+Inventory is read offline from the profile. State changes never edit Chromium's
+`Secure Preferences` (MAC-protected); they go through the live `management` API, launch
+flags for one session, or managed-policy files for durable state. Plugins (NPAPI/PPAPI,
+Firefox media modules) are out of scope.
+
+## Agent-friendly, concretely
+
+Stable documented JSON for every command; `--dry-run` prints the change; idempotent where
+the operation allows; meaningful exit codes; no prompts without a TTY; the model and the
+library are plain files readable without the tool; `tabwright schema` prints the schema.
+An MCP server is a thin later wrapper.
+
+## Tools (plugin registry, declared scope: tab | group | window | session)
+
+Read-only: list, find-duplicates, check-urls, stats, export.
+Transforms: dedupe, move, sort, strip-tracking-params, group-by-domain, drop (with rescue
+of tabs whose URL exists nowhere else).
+
+## Phases
+
+0. **Scaffold and port** (done 2026-12-05): model, Chromium SNSS read/parse/build/write,
+   profile discovery, process control, CLI `list drop save library show compose stop start`,
+   tests, end-to-end check against a throwaway Brave profile.
+1. **Tools and library**: registry, starter tools, library rename/delete.
+2. **GUI**: tree with drag-and-drop, tool context menus by node kind, browser and profile
+   selector, running-state indicator with stop/start, library pane.
+2b. **Companion extension** and native messaging host: live windows, groups, tabs, extensions.
+3. **Firefox**: `sessionstore-backups/recovery.jsonlz4` (mozlz4), tab groups (138+), Tor
+   detection (session persistence off by default); policy-file writes for both families.
+4. **Agent surface**: `schema`, documented shapes, optional MCP server.
+
+## Open verifications
+
+Whether Brave inherited Chrome 136's restriction of remote debugging on the default
+profile and Chrome 137's removal of `--load-extension` in branded builds.
