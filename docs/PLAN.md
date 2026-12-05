@@ -49,7 +49,10 @@ of tabs whose URL exists nowhere else).
 2. **GUI** (done 2026-12-05): PySide6 tree with drag-and-drop, tool context menus by node
    kind, browser and profile selector, running-state indicator with stop/start/apply,
    library pane, report pane; offscreen tests.
-2b. **Companion extension** and native messaging host: live windows, groups, tabs, extensions.
+2b. **Companion extension** (done 2026-12-05): MV3 extension plus `native_host`
+   relaying socket requests; `--live` on every source, `push`, `live install|status|
+   extensions|extension`; GUI bridge buttons. Verified against a scratch Brave 157
+   profile: snapshot, push with new group/tab/window, drop-group apply, extension toggle.
 3. **Firefox**: `sessionstore-backups/recovery.jsonlz4` (mozlz4), tab groups (138+), Tor
    detection (session persistence off by default); policy-file writes for both families.
 4. **Agent surface**: `schema`, documented shapes, optional MCP server.
@@ -57,4 +60,13 @@ of tabs whose URL exists nowhere else).
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default
-profile and Chrome 137's removal of `--load-extension` in branded builds.
+profile (moot while the live path is the extension). Brave 157 (1.99.57) still honours
+`--load-extension` (verified 2026-12-05).
+
+## Known limits of the live path
+
+One socket per browser data dir, so a second profile of the same browser running the
+extension exits its host and logs it. Host-to-extension messages cap at 1 MB (Chromium);
+a push of a few thousand tabs would need chunking. Reloading the unpacked extension
+after editing `background.js` needs a profile restart or a reload in the extensions page:
+the service worker script is cached.

@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from tabwright import library, model, tools
+from tabwright import library, live, model, tools
 from tabwright.adapters import chromium, snss
 from tabwright.model import Group, Node, Session, Tab, Window
 
@@ -155,12 +155,14 @@ class MainWindow(QMainWindow):
         top.addWidget(self.profile)
         for text, slot in [
             ("Load live", self.load_live),
+            ("Load (bridge)", self.load_bridge),
             ("Open file…", self.open_file),
             ("Save SNSS…", self.save_file),
             ("Stop", self.stop_browser),
             ("Stop (force)", lambda: self.stop_browser(True)),
             ("Start", self.start_browser),
             ("Apply to profile", self.apply),
+            ("Apply (bridge)", self.apply_bridge),
         ]:
             b = QPushButton(text)
             b.clicked.connect(slot)
@@ -224,7 +226,8 @@ class MainWindow(QMainWindow):
 
     def poll(self):
         pids = chromium.pids(self.browser.currentText(), self.data_dir)
-        self.running.setText(f"● running ({len(pids)})" if pids else "○ stopped")
+        bridge = " + bridge" if live.socket_path(self.browser.currentText(), self.data_dir).exists() else ""
+        self.running.setText(f"● running ({len(pids)}){bridge}" if pids else "○ stopped")
         self.running.setStyleSheet(f"color: {'#188038' if pids else '#888'}; font-weight: bold")
         self.apply_btn.setEnabled(not pids and bool(self.session.windows))
 
@@ -282,6 +285,26 @@ class MainWindow(QMainWindow):
         try:
             path = chromium.newest_session_file(chromium.sessions_dir(b, self.profile.text(), self.data_dir))
             self.set_session(chromium.read(path, browser=b), path.name)
+        except SystemExit as e:
+            self.status(str(e))
+
+    def load_bridge(self):
+        """Snapshot the running browser through the companion extension."""
+        try:
+            self.set_session(live.snapshot(self.browser.currentText(), self.data_dir), "bridge")
+        except SystemExit as e:
+            self.status(str(e))
+
+    def apply_bridge(self):
+        """Reconcile the running browser to the tree: tabs absent from it are closed."""
+        b = self.browser.currentText()
+        n = len(self.session.tabs())
+        q = QMessageBox.question(self, "Apply live", f"Make the running {b} match this tree ({n} tabs)?")
+        if q != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.set_session(live.apply(self.session, b, self.data_dir), "bridge")
+            self.status("applied live")
         except SystemExit as e:
             self.status(str(e))
 

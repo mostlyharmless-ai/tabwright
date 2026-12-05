@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-from tabwright import adapters, library, model, tools
+from tabwright import adapters, library, live, model, tools
 from tabwright.adapters import chromium
 
 
@@ -21,7 +21,10 @@ def _source(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--browser", "-b", default="brave")
     ap.add_argument("--profile", "-p", default="Default")
     ap.add_argument("--data-dir", type=Path, help="override the browser's user data dir")
-    ap.add_argument("--file", "-f", type=Path, help="read this SNSS file instead of the live profile")
+    ap.add_argument(
+        "--file", "-f", type=Path, help="read this SNSS or model-JSON file instead of the profile"
+    )
+    ap.add_argument("--live", action="store_true", help="read (and with --apply, write) the running browser")
 
 
 def _sink(ap: argparse.ArgumentParser) -> None:
@@ -32,8 +35,15 @@ def _sink(ap: argparse.ArgumentParser) -> None:
 
 
 def load_session(a) -> model.Session:
+    if a.file and a.file.suffix == ".json":
+        s = model.loads(a.file.read_text())
+        if not isinstance(s, model.Session):
+            raise SystemExit(f"{a.file} holds a {model.KINDS[type(s)]}, not a session")
+        return s
     if a.file:
         return chromium.read(a.file, browser=a.browser)
+    if a.live:
+        return live.snapshot(a.browser, a.data_dir)
     adapters.get(a.browser)
     return chromium.read(
         chromium.newest_session_file(chromium.sessions_dir(a.browser, a.profile, a.data_dir)),
@@ -73,6 +83,9 @@ def emit(s: model.Session, a, note: str = "") -> None:
 
         snss.write_commands(str(a.out), snss.build(s))
         print(f"wrote {a.out}", file=sys.stderr)
+    elif a.apply and a.live:
+        after = live.apply(s, a.browser, a.data_dir)
+        print(f"applied live: {len(after.windows)} windows, {len(after.tabs())} tabs", file=sys.stderr)
     elif a.apply:
         if chromium.pids(a.browser, a.data_dir):
             raise SystemExit(f"{a.browser} is running; run `tabwright stop` first (use --force if hung)")
@@ -213,6 +226,39 @@ def cmd_gui(a):
     raise SystemExit(gui.main([]))
 
 
+def cmd_push(a):
+    if not a.file:
+        raise SystemExit("push needs --file (SNSS or model JSON)")
+    if a.live:
+        a.apply = True
+    emit(load_session(a), a)
+
+
+def cmd_live(a):
+    if a.live_cmd == "install":
+        wrapper, manifest = live.install(a.browser)
+        print(f"host wrapper:  {wrapper}\nhost manifest: {manifest}\nextension id:  {live.extension_id()}")
+        print(
+            f"Load the extension unpacked from {live.extension_dir()} (brave://extensions, Developer mode, "
+            "Load unpacked), or start the browser with --load-extension=<that path>."
+        )
+    elif a.live_cmd == "status":
+        r = live.request("ping", a.browser, a.data_dir, timeout=5)
+        print(f"companion {r['version']} ({r['id']}) at {live.socket_path(a.browser, a.data_dir)}")
+    elif a.live_cmd == "extensions":
+        exts = live.extensions(a.browser, a.data_dir)
+        if a.json:
+            print(json.dumps(exts, indent=2))
+        else:
+            for e in sorted(exts, key=lambda e: e["name"].lower()):
+                print(
+                    f"{'on ' if e['enabled'] else 'off'} {e['id']} {e['name']} {e['version']} [{e['type']}]"
+                )
+    elif a.live_cmd == "extension":
+        e = live.set_extension(a.id, a.enable, a.browser, a.data_dir)
+        print(f"{e['name']}: {'enabled' if e['enabled'] else 'disabled'}")
+
+
 def cmd_tools(a):
     for t in tools.REGISTRY.values():
         print(
@@ -288,6 +334,32 @@ def main(argv=None) -> None:
         for flag, kw in t.options.items():
             p.add_argument(flag, **kw)
         p.set_defaults(fn=cmd_tool)
+
+    p = sub.add_parser(
+        "push", help="write a session file unchanged to a sink (--live: into the running browser)"
+    )
+    _source(p)
+    _sink(p)
+    p.set_defaults(fn=cmd_push)
+
+    p = sub.add_parser("live", help="companion-extension bridge: install, status, extensions")
+    lsub = p.add_subparsers(dest="live_cmd", required=True)
+    for name, h in [
+        ("install", "write the native messaging host manifest for --browser"),
+        ("status", "ping the companion extension"),
+        ("extensions", "list installed extensions"),
+        ("extension", "enable or disable an extension by id"),
+    ]:
+        lp = lsub.add_parser(name, help=h)
+        _source(lp)
+        lp.set_defaults(fn=cmd_live)
+        if name == "extensions":
+            lp.add_argument("--json", action="store_true")
+        if name == "extension":
+            lp.add_argument("id")
+            g = lp.add_mutually_exclusive_group(required=True)
+            g.add_argument("--enable", dest="enable", action="store_true")
+            g.add_argument("--disable", dest="enable", action="store_false")
 
     p = sub.add_parser("gui", help="open the desktop GUI (needs the gui extra)")
     p.set_defaults(fn=cmd_gui)

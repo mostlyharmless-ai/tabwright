@@ -4,10 +4,11 @@ Browser session manager. Windows, tab groups, tabs (and, soon, extensions) as a
 browser-neutral model you can inspect, edit, save as named sets, recompose and
 write back, from a CLI, a desktop GUI, or an agent.
 
-Status: Phase 2. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) offline
+Status: Phase 2b. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) offline
 session read and write, process control, a CLI, a tool registry with starter tools,
-a library of named sets, and a PySide6 desktop GUI. Firefox and the live companion
-extension are planned; see `docs/PLAN.md`.
+a library of named sets, a PySide6 desktop GUI, and a live path through a companion
+extension: snapshot and edit the running browser's windows, groups and tabs, and list
+or toggle its extensions. Firefox is planned; see `docs/PLAN.md`.
 
 ## Install
 
@@ -80,6 +81,36 @@ group, ungroup, drop and new window. The top row selects browser and profile, sh
 whether it is running, and offers stop, forced stop, start, and apply (enabled only
 while the browser is stopped). The library pane saves the selection as a named set
 and loads sets into the selection. Reports appear in the pane below the tree.
+
+## Live: the companion extension
+
+Every source flag set accepts `--live`: the session is read from the running browser
+instead of its session file, and `--apply` writes back into the running browser.
+
+```sh
+tabwright live install -b brave        # host manifest + wrapper; prints the extension dir
+# load that dir unpacked (brave://extensions, Developer mode) or pass --load-extension=DIR
+tabwright live status -b brave
+tabwright list --live --tabs
+tabwright dedupe --live --apply        # any transform, applied to the running browser
+tabwright list --live --json > s.json  # edit, then:
+tabwright push -f s.json --live        # reconcile the browser to the file
+tabwright live extensions
+tabwright live extension <id> --disable
+```
+
+The extension (`src/tabwright/extension`, MV3, permissions `tabs tabGroups management
+nativeMessaging`) connects to the native messaging host `tabwright.native_host`, which
+the browser launches. The host listens on `$XDG_RUNTIME_DIR/tabwright/<browser>.sock`
+and relays one JSON request per connection. Reconcile rules on apply: tabs, groups and
+windows carrying ids in `extra` are moved and regrouped; nodes without ids are created;
+live tabs absent from the session are closed. In the GUI, "Load (bridge)" and "Apply
+(bridge)" use the same path, and the running indicator shows "+ bridge" when the socket
+is up.
+
+Chromium reads host manifests from the browser's default user data dir even when it
+runs on `--user-data-dir`; the host finds the actual data dir from its parent process,
+so one `live install` per browser covers every profile and data dir.
 
 ## How the write path works
 
