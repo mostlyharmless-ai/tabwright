@@ -200,6 +200,12 @@ def cmd_move(a):
 
 
 def cmd_gui(a):
+    import os
+
+    # A conda interpreter resolves libxkbcommon to conda's copy, whose compiled-in xkb path is usually
+    # missing; point it at the system keyboard config unless the caller already chose one.
+    if "XKB_CONFIG_ROOT" not in os.environ and os.path.isdir("/usr/share/X11/xkb"):
+        os.environ["XKB_CONFIG_ROOT"] = "/usr/share/X11/xkb"
     try:
         from tabwright import gui
     except ImportError:
