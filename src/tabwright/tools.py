@@ -271,10 +271,12 @@ def group_by_domain(node: Node, min: int = 2, **_) -> Report:
     return {"groups": made, "count": len(made)}
 
 
-def move(session: Session, src: str, dst: str) -> Report:
-    """Move a tab or group (src path) into a window or group (dst path), appended at the end."""
+def move(session: Session, src: str, dst: str, index: int | None = None, before: str | None = None) -> Report:
+    """Move a tab or group (src path) into a window or group (dst path): appended, at ``index``,
+    or in front of the node at path ``before`` (which must live in dst)."""
     node = model.find(session, src)
     target = model.find(session, dst)
+    anchor = model.find(session, before) if before else None
     if isinstance(node, Window) or isinstance(target, Tab):
         raise SystemExit("move: source must be a tab or group, destination a window or group")
     if isinstance(node, Group) and isinstance(target, Group):
@@ -283,5 +285,32 @@ def move(session: Session, src: str, dst: str) -> Report:
         if node in c:
             c.remove(node)
             break
-    (target.items if isinstance(target, Window) else target.tabs).append(node)
+    dest = target.items if isinstance(target, Window) else target.tabs
+    if anchor is not None:
+        if anchor not in dest:
+            raise SystemExit(f"move: {before} is not directly inside {dst}")
+        index = dest.index(anchor)
+    dest.insert(len(dest) if index is None else index, node)
     return {"moved": src, "to": dst}
+
+
+def color(session: Session, path: str, color: str) -> Report:
+    """Colour a group, or a tab: browsers only colour groups, so a tab becomes a one-tab group
+    with no title, which shows as a coloured chip and is remembered like any group."""
+    if color not in model.GROUP_COLORS:
+        raise SystemExit(f"color: choose one of {', '.join(model.GROUP_COLORS)}")
+    node = model.find(session, path)
+    if isinstance(node, Group):
+        node.color = color
+        return {"colored": path, "color": color}
+    if not isinstance(node, Tab):
+        raise SystemExit("color: path must be a tab or a group")
+    for w in session.windows:
+        if node in w.items:
+            w.items[w.items.index(node)] = Group(color=color, tabs=[node])
+            return {"colored": path, "color": color, "wrapped": True}
+        for g in w.groups():
+            if node in g.tabs:  # already grouped: the group is the coloured thing
+                g.color = color
+                return {"colored": path, "color": color, "group": g.title}
+    raise SystemExit(f"color: {path} not found")

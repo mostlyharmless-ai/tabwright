@@ -29,6 +29,7 @@ def strip(s: model.Session) -> dict:
     def walk(n):
         if isinstance(n, dict):
             n.pop("extra", None)
+            n.pop("geometry", None)  # defaults are filled in by adapters
             for v in n.values():
                 walk(v)
         elif isinstance(n, list):

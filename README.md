@@ -4,12 +4,13 @@ Browser session manager. Windows, tab groups, tabs (and, soon, extensions) as a
 browser-neutral model you can inspect, edit, save as named sets, recompose and
 write back, from a CLI, a desktop GUI, or an agent.
 
-Status: Phase 3. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) and Firefox
+Status: Phase 4 (agent surface in progress). Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) and Firefox
 family (Firefox, Tor Browser) offline session read and write, process control, a CLI,
 a tool registry with starter tools, a library of named sets, a PySide6 desktop GUI, a
 live path through a companion extension (snapshot and edit the running browser's
-windows, groups and tabs; list or toggle its extensions), and managed-policy output
-for durable extension state. Next is the agent surface; see `docs/PLAN.md`.
+windows, groups and tabs; list or toggle its extensions), managed-policy output for
+durable extension state, window geometry, group colour, positional move and a `schema`
+command. An MCP server is next; see `docs/PLAN.md`.
 
 ## Install
 
@@ -113,6 +114,23 @@ is up.
 Chromium reads host manifests from the browser's default user data dir even when it
 runs on `--user-data-dir`; the host finds the actual data dir from its parent process,
 so one `live install` per browser covers every profile and data dir.
+
+## Geometry, colour, order
+
+Every window carries `geometry` (`x`, `y`, `width`, `height`, `state`), read from and
+written to Chromium session files, Firefox session stores and the live bridge, and kept in
+library sets. Wayland compositors do not let applications place their own windows, so
+there `x`/`y` are stored but ignored and the live snapshot reports them as 0; size and
+state still apply, and under X11 or XWayland placement across screens works as stored.
+
+Browsers colour groups, not tabs. `tabwright color PATH COLOR` colours a group, or wraps a
+bare tab in a one-tab untitled group, which shows as a coloured chip and is remembered like
+any group. In the GUI: right-click, Colour….
+
+Order is the model. Every list is the tab-strip order and every write path honours it, so
+an agent can reorder by editing the JSON and pushing it back. `move SRC DST` appends by
+default; `--index N` or `--before PATH` places the node. `tabwright schema` prints the
+model's JSON Schema and the command contract (sources, sinks, tools, exit codes).
 
 ## Firefox and Tor Browser
 

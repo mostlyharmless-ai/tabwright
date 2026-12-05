@@ -141,7 +141,16 @@ def session_file(pdir: Path) -> Path:
 def parse(d: dict, browser: str = "") -> Session:
     s = Session(browser=browser, extra={"sessionstore": {k: v for k, v in d.items() if k != "windows"}})
     for w in d.get("windows", []):
-        win = Window(extra={k: v for k, v in w.items() if k not in ("tabs", "groups", "selected")})
+        geo_keys = ("screenX", "screenY", "width", "height", "sizemode")
+        win = Window(extra={k: v for k, v in w.items() if k not in ("tabs", "groups", "selected", *geo_keys)})
+        if any(k in w for k in geo_keys):
+            win.geometry = {
+                "x": w.get("screenX", 0),
+                "y": w.get("screenY", 0),
+                "width": w.get("width", 1280),
+                "height": w.get("height", 800),
+                "state": w.get("sizemode", "normal"),
+            }
         groups = {g["id"]: g for g in w.get("groups", [])}
         sel = w.get("selected", 1) - 1
         for i, t in enumerate(w.get("tabs", [])):
@@ -211,7 +220,17 @@ def build(s: Session) -> dict:
                 if gid is not None:
                     tab["groupId"] = gid
                 tabs.append(tab)
-        d["windows"].append({**w.extra, "tabs": tabs, "groups": groups, "selected": sel})
+        geo = {}
+        if w.geometry:
+            g = w.geometry
+            geo = {
+                "screenX": g["x"],
+                "screenY": g["y"],
+                "width": g["width"],
+                "height": g["height"],
+                "sizemode": g["state"],
+            }
+        d["windows"].append({**w.extra, **geo, "tabs": tabs, "groups": groups, "selected": sel})
     d["selectedWindow"] = 1 if s.windows else 0
     return d
 

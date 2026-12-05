@@ -84,7 +84,12 @@ async function snapshot() {
         items.push(tab);
       }
     }
-    windows.push({ kind: "window", items, extra: { windowId: w.id, focused: w.focused, state: w.state } });
+    const state = ["normal", "maximized", "minimized", "fullscreen"].includes(w.state) ? w.state : "normal";
+    windows.push({
+      kind: "window", items,
+      geometry: { x: w.left, y: w.top, width: w.width, height: w.height, state },
+      extra: { windowId: w.id, focused: w.focused },
+    });
   }
   return { kind: "session", windows, browser: "", extra: { live: true } };
 }
@@ -94,7 +99,6 @@ async function snapshot() {
 async function apply(session) {
   const liveTabs = new Map((await chrome.tabs.query({})).map((t) => [t.id, t]));
   const liveWins = new Set((await chrome.windows.getAll({ windowTypes: ["normal"] })).map((w) => w.id));
-  const liveGroups = new Set((await chrome.tabGroups.query({})).map((g) => g.id));
   const keep = new Set();
   const groupedNow = [...liveTabs.values()].filter((t) => t.groupId !== -1).map((t) => t.id);
   if (groupedNow.length) await chrome.tabs.ungroup(groupedNow);
@@ -135,14 +139,22 @@ async function apply(session) {
       keep.add(id);
     }
     for (const g of w.items.filter((it) => it.kind === "group" && it.tabs.length)) {
+      // Groups were all dissolved above (an emptied group ceases to exist), so every group is
+      // recreated; the snapshot returned after apply carries the fresh ids.
       const tabIds = g.tabs.map((t) => t.extra.tabId);
-      let gid = g.extra && g.extra.groupId;
-      if (liveGroups.has(gid)) await chrome.tabs.group({ tabIds, groupId: gid });
-      else gid = await chrome.tabs.group({ tabIds, createProperties: { windowId: winId } });
+      const gid = await chrome.tabs.group({ tabIds, createProperties: { windowId: winId } });
       await chrome.tabGroups.update(gid, { title: g.title || "", color: g.color || "grey", collapsed: !!g.collapsed });
     }
     const active = flat.find((f) => f.tab.active);
     if (active) await chrome.tabs.update(active.tab.extra.tabId, { active: true });
+    if (w.geometry) {
+      const g = w.geometry;
+      // bounds only apply to a normal window; Wayland compositors ignore left/top.
+      const upd = g.state && g.state !== "normal"
+        ? { state: g.state }
+        : { left: g.x, top: g.y, width: g.width, height: g.height, state: "normal" };
+      try { await chrome.windows.update(winId, upd); } catch (e) { /* bounds refused: keep going */ }
+    }
   }
   const close = [...liveTabs.keys()].filter((id) => !keep.has(id));
   if (close.length) await chrome.tabs.remove(close);

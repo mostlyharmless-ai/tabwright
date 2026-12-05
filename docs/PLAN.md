@@ -61,7 +61,12 @@ of tabs whose URL exists nowhere else).
    extension manifest carries Firefox keys and `live install -b firefox`. Verified on a
    scratch snap Firefox 161 profile: a built session with a group restored, and an offline
    group drop after a stop restored. Live Firefox bridge not yet exercised.
-4. **Agent surface**: `schema`, documented shapes, optional MCP server.
+4. **Agent surface** (in progress, 2026-12-05): window `geometry` on every path (SNSS cmd
+   14, Firefox screenX/screenY/width/height/sizemode, extension windows API); `color` for
+   groups and tabs (one-tab group); `move --index/--before`; `schema` printing the model
+   JSON Schema and the command contract. Live apply now recreates every group, because
+   dissolving groups first deletes them and their ids (a bug since 2b, caught when moving an
+   existing group live). Remaining: optional MCP server wrapping the CLI.
 
 ## Open verifications
 

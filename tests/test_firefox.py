@@ -56,7 +56,7 @@ def test_parse_real_shape_and_url_change():
     s = firefox.parse(d)
     w = s.windows[0]
     assert w.tabs()[0].url == "https://b/" and w.tabs()[1].pinned and w.tabs()[1].active
-    assert w.groups()[0].color == "grey" and w.groups()[0].collapsed and w.extra["width"] == 800
+    assert w.groups()[0].color == "grey" and w.groups()[0].collapsed and w.geometry["width"] == 800
     w.tabs()[0].url = "https://z/"
     out = firefox.build(s)
     t0 = out["windows"][0]["tabs"][0]

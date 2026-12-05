@@ -17,6 +17,7 @@ from tabwright.model import GROUP_COLORS, Group, Session, Tab, Window
 
 SET_TAB_WINDOW, SET_TAB_INDEX, UPDATE_NAV, SET_SEL_NAV = 0, 2, 6, 7
 SET_SEL_TAB, SET_WINDOW_TYPE, SET_PINNED, SET_BOUNDS = 8, 9, 12, 14
+SHOW_STATES = {1: "normal", 2: "minimized", 3: "maximized", 5: "fullscreen"}  # ui::mojom::WindowShowState
 TAB_CLOSED, WINDOW_CLOSED, SET_ACTIVE_WINDOW = 16, 17, 20
 SET_TAB_GROUP, GROUP_META, MARKER = 25, 27, 255
 PICKLE_CMDS = {6, 13, 15, 19, 23, 27, 28, 29, 30, 31, 33, 34}
@@ -115,7 +116,7 @@ def _group_meta(p: bytes) -> tuple[str, dict]:
 
 def parse(cmds: list[Command], browser: str = "") -> Session:
     """Build a Session from a command stream, honouring tab/window closes."""
-    tabwin, idx, sel, grp, groups, pinned, seltab = {}, {}, {}, {}, {}, {}, {}
+    tabwin, idx, sel, grp, groups, pinned, seltab, bounds = {}, {}, {}, {}, {}, {}, {}, {}
     navs: dict[int, dict[int, tuple[str, str]]] = collections.defaultdict(dict)
     closed: set[int] = set()
     window_order: list[int] = []
@@ -142,6 +143,15 @@ def parse(cmds: list[Command], browser: str = "") -> Session:
             elif cid == SET_PINNED:
                 t, pn = struct.unpack_from("<i?", p, 0)
                 pinned[t] = pn
+            elif cid == SET_BOUNDS:
+                w, x, y, wd, ht, st = struct.unpack_from("<iiiiii", p, 0)
+                bounds[w] = {
+                    "x": x,
+                    "y": y,
+                    "width": wd,
+                    "height": ht,
+                    "state": SHOW_STATES.get(st, "normal"),
+                }
             elif cid in (TAB_CLOSED, WINDOW_CLOSED):
                 closed.add(struct.unpack_from("<i", p, 0)[0])
             elif cid == SET_TAB_GROUP:
@@ -162,7 +172,7 @@ def parse(cmds: list[Command], browser: str = "") -> Session:
     for w in window_order:
         if w not in per_window:
             continue
-        win = Window(extra={"session_id": w})
+        win = Window(geometry=bounds.get(w), extra={"session_id": w})
         active_index = seltab.get(w)
         for pos, (_, t) in enumerate(sorted(per_window[w])):
             n = navs[t]
@@ -209,7 +219,10 @@ def build(session: Session) -> list[Command]:
     for wi, win in enumerate(session.windows):
         w = alloc()
         cmds.append((SET_WINDOW_TYPE, struct.pack("<ii", w, 0)))
-        cmds.append((SET_BOUNDS, struct.pack("<iiiiii", w, 0, 0, 1600, 1000, 1)))
+        g = win.geometry or {}
+        st = {v: k for k, v in SHOW_STATES.items()}.get(g.get("state", "normal"), 1)
+        bounds = (g.get("x", 0), g.get("y", 0), g.get("width", 1600), g.get("height", 1000), st)
+        cmds.append((SET_BOUNDS, struct.pack("<iiiiii", w, *bounds)))
         tabs = win.tabs()
         active = next((i for i, t in enumerate(tabs) if t.active), 0)
         cmds.append((SET_SEL_TAB, struct.pack("<ii", w, active)))

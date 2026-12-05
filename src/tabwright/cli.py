@@ -203,8 +203,51 @@ def _summary(report: dict) -> str:
 
 def cmd_move(a):
     s = load_session(a)
-    tools.move(s, a.src, a.dst)
+    tools.move(s, a.src, a.dst, index=a.index, before=a.before)
     emit(s, a)
+
+
+def cmd_color(a):
+    s = load_session(a)
+    r = tools.color(s, a.path, a.color)
+    print(_summary(r), file=sys.stderr)
+    emit(s, a)
+
+
+def cmd_schema(a):
+    doc = {
+        "model": model.SCHEMA,
+        "browsers": sorted(adapters.BROWSERS),
+        "sources": {
+            "--browser/--profile/--data-dir": "newest session file of a stopped or running browser (read-only)",
+            "--file": "an SNSS, mozlz4 or model-JSON file",
+            "--live": "snapshot of the running browser through the companion extension",
+        },
+        "sinks": {
+            "--json": "model JSON on stdout",
+            "--out FILE": "session file in --browser's native format",
+            "--apply": "write into the stopped browser's profile (restore offered on next start)",
+            "--live --apply": "reconcile the running browser (tabs absent from the session are closed)",
+            "--dry-run": "tree of the result on stderr, nothing written",
+        },
+        "tools": {
+            t.name: {
+                "scopes": list(t.scopes),
+                "transform": t.transform,
+                "options": sorted(t.options),
+                "help": t.help,
+            }
+            for t in tools.REGISTRY.values()
+        },
+        "exit_codes": {"0": "ok", "1": "refused or failed; reason on stderr", "2": "usage error"},
+        "notes": [
+            "Lists are ordered; order is the tab strip and is honoured on every write path.",
+            "Only groups carry colour; `color` wraps a bare tab in a one-tab group.",
+            "Window geometry x/y are ignored by Wayland compositors; width/height/state apply.",
+            "Nothing prompts; stdout is data, stderr is commentary.",
+        ],
+    }
+    print(json.dumps(doc, indent=2))
 
 
 def cmd_gui(a):
@@ -310,7 +353,20 @@ def main(argv=None) -> None:
     _sink(p)
     p.add_argument("src")
     p.add_argument("dst")
+    pos = p.add_mutually_exclusive_group()
+    pos.add_argument("--index", type=int, help="position inside DST (default: end)")
+    pos.add_argument("--before", metavar="PATH", help="insert in front of this node of DST")
     p.set_defaults(fn=cmd_move)
+
+    p = sub.add_parser("color", help="colour a group, or a tab (wrapped in a one-tab group)")
+    _source(p)
+    _sink(p)
+    p.add_argument("path")
+    p.add_argument("color", choices=model.GROUP_COLORS)
+    p.set_defaults(fn=cmd_color)
+
+    p = sub.add_parser("schema", help="print the model JSON Schema and the command contract")
+    p.set_defaults(fn=cmd_schema)
 
     p = sub.add_parser("rename", help="rename a named set")
     p.add_argument("old")

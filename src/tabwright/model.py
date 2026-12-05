@@ -32,9 +32,15 @@ class Group:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+WINDOW_STATES = ["normal", "maximized", "minimized", "fullscreen"]
+
+
 @dataclass
 class Window:
     items: list[Tab | Group] = field(default_factory=list)
+    # {"x", "y", "width", "height", "state"}: virtual-desktop pixels; None means "browser default".
+    # Wayland compositors ignore x/y; size and state still apply.
+    geometry: dict[str, Any] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     def tabs(self) -> list[Tab]:
@@ -107,3 +113,68 @@ def find(session: Session, path: str) -> Node:
         else:
             raise KeyError(path)
     return node
+
+
+SCHEMA = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "tabwright session",
+    "description": "Ordered tree: session.windows[] > window.items[] (tab | group) > group.tabs[]. "
+    "List order is the tab-strip order and is honoured on every write path. Node paths: w0, w0/g1 "
+    "(item index of a group), w0/g1/t0 (tab inside a group), w0/t3 (flat tab index across the window).",
+    "$defs": {
+        "tab": {
+            "type": "object",
+            "required": ["kind", "url"],
+            "properties": {
+                "kind": {"const": "tab"},
+                "url": {"type": "string"},
+                "title": {"type": "string"},
+                "pinned": {"type": "boolean"},
+                "active": {"type": "boolean", "description": "the window's selected tab; at most one"},
+                "extra": {"type": "object", "description": "adapter-specific; round-tripped, never required"},
+            },
+        },
+        "group": {
+            "type": "object",
+            "required": ["kind", "tabs"],
+            "properties": {
+                "kind": {"const": "group"},
+                "title": {"type": "string"},
+                "color": {"enum": GROUP_COLORS},
+                "collapsed": {"type": "boolean"},
+                "tabs": {"type": "array", "items": {"$ref": "#/$defs/tab"}},
+                "extra": {"type": "object"},
+            },
+        },
+        "window": {
+            "type": "object",
+            "required": ["kind", "items"],
+            "properties": {
+                "kind": {"const": "window"},
+                "items": {
+                    "type": "array",
+                    "items": {"oneOf": [{"$ref": "#/$defs/tab"}, {"$ref": "#/$defs/group"}]},
+                },
+                "geometry": {
+                    "type": ["object", "null"],
+                    "properties": {
+                        "x": {"type": "integer"},
+                        "y": {"type": "integer"},
+                        "width": {"type": "integer"},
+                        "height": {"type": "integer"},
+                        "state": {"enum": WINDOW_STATES},
+                    },
+                },
+                "extra": {"type": "object"},
+            },
+        },
+    },
+    "type": "object",
+    "required": ["kind", "windows"],
+    "properties": {
+        "kind": {"const": "session"},
+        "browser": {"type": "string"},
+        "windows": {"type": "array", "items": {"$ref": "#/$defs/window"}},
+        "extra": {"type": "object"},
+    },
+}

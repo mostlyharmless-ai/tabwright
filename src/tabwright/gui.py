@@ -389,6 +389,8 @@ class MainWindow(QMainWindow):
             if kind == "tab" and len(nodes) > 1:
                 menu.addAction("Group selected tabs…", lambda: self.group_tabs(nodes))
         menu.addAction("New window", self.new_window)
+        if kinds <= {"tab", "group"}:
+            menu.addAction("Colour…", lambda: self.color_nodes(nodes))
         menu.addAction(f"Drop {len(nodes)} item(s)", lambda: self.drop(nodes))
         menu.exec(self.tree.viewport().mapToGlobal(pos))
 
@@ -414,6 +416,25 @@ class MainWindow(QMainWindow):
         worker = Worker(lambda: [t.fn(n, **opts) for n in nodes], self)
         worker.done.connect(lambda r: (self.log(r), self.status("check-urls done")))
         worker.start()
+
+    def color_nodes(self, nodes: list[Node]):
+        c, ok = QInputDialog.getItem(self, "Colour", "Group colour", model.GROUP_COLORS, 0, False)
+        if not ok:
+            return
+        for n in nodes:
+            tools.color(self.session, self.path_of(n), c)
+        self.rebuild()
+
+    def path_of(self, node: Node) -> str:
+        for wi, w in enumerate(self.session.windows):
+            if node is w:
+                return f"w{wi}"
+            for ii, it in enumerate(w.items):
+                if node is it:
+                    return f"w{wi}/g{ii}" if isinstance(it, Group) else f"w{wi}/t{w.tabs().index(it)}"
+                if isinstance(it, Group) and node in it.tabs:
+                    return f"w{wi}/g{ii}/t{it.tabs.index(node)}"
+        raise KeyError("node not in session")
 
     def drop(self, nodes: list[Node]):
         for n in nodes:
