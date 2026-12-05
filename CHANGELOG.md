@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2026-12-05)
+
+- README: absolute screenshot URL so the image renders on PyPI.
+
 ## 0.1.0 (2026-12-05)
 
 First release.
