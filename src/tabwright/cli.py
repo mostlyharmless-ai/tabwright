@@ -199,6 +199,14 @@ def cmd_move(a):
     emit(s, a)
 
 
+def cmd_gui(a):
+    try:
+        from tabwright import gui
+    except ImportError:
+        raise SystemExit("PySide6 not installed: pip install 'tabwright[gui]'") from None
+    raise SystemExit(gui.main([]))
+
+
 def cmd_tools(a):
     for t in tools.REGISTRY.values():
         print(
@@ -274,6 +282,9 @@ def main(argv=None) -> None:
         for flag, kw in t.options.items():
             p.add_argument(flag, **kw)
         p.set_defaults(fn=cmd_tool)
+
+    p = sub.add_parser("gui", help="open the desktop GUI (needs the gui extra)")
+    p.set_defaults(fn=cmd_gui)
 
     p = sub.add_parser("stop", help="stop the browser")
     _source(p)

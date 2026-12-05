@@ -4,10 +4,10 @@ Browser session manager. Windows, tab groups, tabs (and, soon, extensions) as a
 browser-neutral model you can inspect, edit, save as named sets, recompose and
 write back, from a CLI, a desktop GUI, or an agent.
 
-Status: Phase 1. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) offline
+Status: Phase 2. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) offline
 session read and write, process control, a CLI, a tool registry with starter tools,
-and a library of named sets. Firefox, the GUI and the live companion extension are
-planned; see `docs/PLAN.md`.
+a library of named sets, and a PySide6 desktop GUI. Firefox and the live companion
+extension are planned; see `docs/PLAN.md`.
 
 ## Install
 
@@ -66,6 +66,20 @@ function in `tools.py`; the CLI, scope checks and help text follow from the regi
 
 Library: `save NAME [PATH]`, `library`, `show NAME`, `rename OLD NEW`, `delete NAME`,
 `compose NAME... [--separate]`.
+
+## GUI
+
+```sh
+uv sync --extra gui && uv run tabwright gui     # or: pip install 'tabwright[gui]'
+```
+
+A tree of windows, groups and tabs over the same model. Drag and drop moves tabs
+between windows and groups and groups between windows; illegal drops are refused.
+Right-click shows the tools that apply to the selected node kind, plus rename,
+group, ungroup, drop and new window. The top row selects browser and profile, shows
+whether it is running, and offers stop, forced stop, start, and apply (enabled only
+while the browser is stopped). The library pane saves the selection as a named set
+and loads sets into the selection. Reports appear in the pane below the tree.
 
 ## How the write path works
 

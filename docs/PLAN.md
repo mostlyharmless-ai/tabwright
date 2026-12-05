@@ -46,8 +46,9 @@ of tabs whose URL exists nowhere else).
 1. **Tools and library** (done 2026-12-05): registry driving CLI subcommands with scope checks;
    find-duplicates, stats, export, check-urls, dedupe, strip-tracking-params, sort,
    group-by-domain, move; library rename and delete.
-2. **GUI**: tree with drag-and-drop, tool context menus by node kind, browser and profile
-   selector, running-state indicator with stop/start, library pane.
+2. **GUI** (done 2026-12-05): PySide6 tree with drag-and-drop, tool context menus by node
+   kind, browser and profile selector, running-state indicator with stop/start/apply,
+   library pane, report pane; offscreen tests.
 2b. **Companion extension** and native messaging host: live windows, groups, tabs, extensions.
 3. **Firefox**: `sessionstore-backups/recovery.jsonlz4` (mozlz4), tab groups (138+), Tor
    detection (session persistence off by default); policy-file writes for both families.
