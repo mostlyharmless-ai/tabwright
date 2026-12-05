@@ -1,6 +1,7 @@
 # tabwright
 
 [![ci](https://github.com/mostlyharmless-ai/tabwright/actions/workflows/ci.yml/badge.svg)](https://github.com/mostlyharmless-ai/tabwright/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/tabwright.svg)](https://pypi.org/project/tabwright/)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 ![linux](https://img.shields.io/badge/platform-linux-lightgrey)
@@ -38,7 +39,8 @@ process control are not yet ported elsewhere.
 ## Install
 
 ```sh
-uv tool install git+https://github.com/mostlyharmless-ai/tabwright --with 'PySide6>=6.7' --with mcp
+uv tool install tabwright --with 'PySide6>=6.7' --with mcp     # from PyPI
+# or: pip install 'tabwright[gui,agent]'
 # or, in a checkout
 uv sync --extra gui --extra agent && uv run tabwright --help
 ```
