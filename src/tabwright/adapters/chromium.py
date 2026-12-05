@@ -61,6 +61,22 @@ def write(session: Session, sdir: Path) -> Path:
     return out
 
 
+def write_file(session: Session, path: Path) -> None:
+    snss.write_commands(str(path), snss.build(session))
+
+
+def read_profile(browser: str, profile: str = "Default", data_dir: Path | None = None) -> Session:
+    return read(newest_session_file(sessions_dir(browser, profile, data_dir)), browser=browser)
+
+
+def apply(session: Session, browser: str, profile: str = "Default", data_dir: Path | None = None) -> Path:
+    """Offline write: new Session_* file plus the crashed flag so the browser offers to restore."""
+    sdir = sessions_dir(browser, profile, data_dir)
+    out = write(session, sdir)
+    mark_crashed(sdir.parent)
+    return out
+
+
 def mark_crashed(profile_dir: Path) -> None:
     pref = profile_dir / "Preferences"
     data = json.loads(pref.read_text()) if pref.exists() else {}

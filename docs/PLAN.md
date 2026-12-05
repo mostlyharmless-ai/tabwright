@@ -53,8 +53,14 @@ of tabs whose URL exists nowhere else).
    relaying socket requests; `--live` on every source, `push`, `live install|status|
    extensions|extension`; GUI bridge buttons. Verified against a scratch Brave 157
    profile: snapshot, push with new group/tab/window, drop-group apply, extension toggle.
-3. **Firefox**: `sessionstore-backups/recovery.jsonlz4` (mozlz4), tab groups (138+), Tor
-   detection (session persistence off by default); policy-file writes for both families.
+3. **Firefox** (done 2026-12-05): `adapters.firefox` with a pure-Python mozlz4 codec,
+   profiles.ini resolution across deb and snap roots, tab groups, crashed-checkpoints
+   restore trigger; Tor Browser profile detection with the no-session explanation; common
+   adapter interface (`read`, `read_profile`, `write_file`, `apply`, `pids`, `stop`,
+   `start`) used by CLI and GUI; `policy` prints managed-policy JSON for both families;
+   extension manifest carries Firefox keys and `live install -b firefox`. Verified on a
+   scratch snap Firefox 161 profile: a built session with a group restored, and an offline
+   group drop after a stop restored. Live Firefox bridge not yet exercised.
 4. **Agent surface**: `schema`, documented shapes, optional MCP server.
 
 ## Open verifications
@@ -62,6 +68,12 @@ of tabs whose URL exists nowhere else).
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default
 profile (moot while the live path is the extension). Brave 157 (1.99.57) still honours
 `--load-extension` (verified 2026-12-05).
+
+## Open verifications (Firefox)
+
+Loading the extension temporarily in Firefox (about:debugging) and confirming the snap's
+WebExtensions portal launches the host; `management.setEnabled` behaviour there. Policy
+file paths assume deb/snap Firefox and Linux Chromium defaults.
 
 ## Known limits of the live path
 

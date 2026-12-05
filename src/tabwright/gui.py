@@ -32,8 +32,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from tabwright import library, live, model, tools
-from tabwright.adapters import chromium, snss
+from tabwright import adapters, library, live, model, tools
+from tabwright.adapters import snss
 from tabwright.model import Group, Node, Session, Tab, Window
 
 NODE = Qt.ItemDataRole.UserRole
@@ -145,7 +145,7 @@ class MainWindow(QMainWindow):
 
         top = QHBoxLayout()
         self.browser = QComboBox()
-        self.browser.addItems(sorted(chromium.BROWSERS))
+        self.browser.addItems(sorted(adapters.BROWSERS))
         self.profile = QLineEdit("Default")
         self.profile.setFixedWidth(100)
         self.running = QLabel("")
@@ -225,7 +225,7 @@ class MainWindow(QMainWindow):
         )
 
     def poll(self):
-        pids = chromium.pids(self.browser.currentText(), self.data_dir)
+        pids = adapters.get(self.browser.currentText()).pids(self.browser.currentText(), self.data_dir)
         bridge = " + bridge" if live.socket_path(self.browser.currentText(), self.data_dir).exists() else ""
         self.running.setText(f"● running ({len(pids)}){bridge}" if pids else "○ stopped")
         self.running.setStyleSheet(f"color: {'#188038' if pids else '#888'}; font-weight: bold")
@@ -283,8 +283,7 @@ class MainWindow(QMainWindow):
     def load_live(self):
         b = self.browser.currentText()
         try:
-            path = chromium.newest_session_file(chromium.sessions_dir(b, self.profile.text(), self.data_dir))
-            self.set_session(chromium.read(path, browser=b), path.name)
+            self.set_session(adapters.get(b).read_profile(b, self.profile.text(), self.data_dir), "profile")
         except SystemExit as e:
             self.status(str(e))
 
@@ -320,7 +319,7 @@ class MainWindow(QMainWindow):
                 else Session(windows=[node] if isinstance(node, Window) else [Window(items=[node])])
             )
         else:
-            s = chromium.read(Path(path), browser=self.browser.currentText())
+            s = adapters.get(self.browser.currentText()).read(Path(path), browser=self.browser.currentText())
         self.set_session(s, Path(path).name)
 
     def save_file(self):
@@ -342,17 +341,17 @@ class MainWindow(QMainWindow):
             != QMessageBox.StandardButton.Yes
         ):
             return
-        ps = chromium.stop(b, self.data_dir, force=force)
+        ps = adapters.get(b).stop(b, self.data_dir, force=force)
         self.status(f"stopped {ps}" if ps else f"{b} not running")
         self.poll()
 
     def start_browser(self):
-        pid = chromium.start(self.browser.currentText(), self.data_dir)
+        pid = adapters.get(self.browser.currentText()).start(self.browser.currentText(), self.data_dir)
         self.status(f"started pid {pid}")
 
     def apply(self):
         b = self.browser.currentText()
-        if chromium.pids(b, self.data_dir):
+        if adapters.get(b).pids(b, self.data_dir):
             self.status(f"{b} is running; stop it first")
             return
         n = len(self.session.windows)
@@ -366,9 +365,7 @@ class MainWindow(QMainWindow):
             != QMessageBox.StandardButton.Yes
         ):
             return
-        sdir = chromium.sessions_dir(b, self.profile.text(), self.data_dir)
-        out = chromium.write(self.session, sdir)
-        chromium.mark_crashed(sdir.parent)
+        out = adapters.get(b).apply(self.session, b, self.profile.text(), self.data_dir)
         self.status(f"wrote {out.name}; {b} will offer to restore it")
 
     # ------------------------------------------------------------ tools

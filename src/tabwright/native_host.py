@@ -47,7 +47,7 @@ def write_msg(f, obj) -> None:
     f.flush()
 
 
-def serve(path: Path, inp=None, out=None, log=None) -> None:
+def serve(path: Path, inp=None, out=None, log=None, ready=None) -> None:
     # Unbuffered so select() on the fd never misses data a buffer already swallowed.
     inp = inp or open(sys.stdin.fileno(), "rb", buffering=0)  # noqa: SIM115
     out = out or sys.stdout.buffer
@@ -72,6 +72,8 @@ def serve(path: Path, inp=None, out=None, log=None) -> None:
     os.chmod(path, 0o600)
     srv.listen(8)
     log(f"listening on {path}")
+    if ready:
+        ready.set()
     seq = 0
     try:
         while True:

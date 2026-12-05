@@ -16,10 +16,11 @@ import sys
 from importlib import resources
 from pathlib import Path
 
-from tabwright import model
-from tabwright.adapters import chromium
+from tabwright import adapters, model
+from tabwright.adapters import chromium, firefox
 
 HOST_NAME = "com.mostlyharmless.tabwright"
+GECKO_ID = "tabwright@mostlyharmless.ai"
 
 
 def extension_dir() -> Path:
@@ -99,28 +100,23 @@ def install(browser: str = "brave") -> tuple[Path, Path]:
     ``--user-data-dir``, so one manifest per browser serves every profile and data dir; the
     host works out which data dir it belongs to from its parent process (``native_host``).
     """
-    chromium.BROWSERS[browser]
+    adapters.get(browser)
     share = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "tabwright"
     share.mkdir(parents=True, exist_ok=True)
     wrapper = share / f"host-{browser}"
     wrapper.write_text(f"#!/bin/sh\nexec {_q(sys.executable)} -m tabwright.native_host {browser}\n")
     wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    hosts = chromium.user_data_dir(browser) / "NativeMessagingHosts"
+    body = {"name": HOST_NAME, "description": "tabwright live bridge", "path": str(wrapper), "type": "stdio"}
+    if browser in firefox.BROWSERS:
+        # Firefox (deb, snap via the WebExtensions portal, Tor Browser) reads the user-level dir
+        hosts = Path.home() / ".mozilla/native-messaging-hosts"
+        body["allowed_extensions"] = [GECKO_ID]
+    else:
+        hosts = chromium.user_data_dir(browser) / "NativeMessagingHosts"
+        body["allowed_origins"] = [f"chrome-extension://{extension_id()}/"]
     hosts.mkdir(parents=True, exist_ok=True)
     manifest = hosts / f"{HOST_NAME}.json"
-    manifest.write_text(
-        json.dumps(
-            {
-                "name": HOST_NAME,
-                "description": "tabwright live bridge",
-                "path": str(wrapper),
-                "type": "stdio",
-                "allowed_origins": [f"chrome-extension://{extension_id()}/"],
-            },
-            indent=2,
-        )
-        + "\n"
-    )
+    manifest.write_text(json.dumps(body, indent=2) + "\n")
     return wrapper, manifest
 
 

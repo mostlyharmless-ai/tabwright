@@ -13,14 +13,15 @@ import json
 import sys
 from pathlib import Path
 
-from tabwright import adapters, library, live, model, tools
-from tabwright.adapters import chromium
+from tabwright import adapters, library, live, model, policy, tools
 
 
 def _source(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--browser", "-b", default="brave")
-    ap.add_argument("--profile", "-p", default="Default")
-    ap.add_argument("--data-dir", type=Path, help="override the browser's user data dir")
+    ap.add_argument(
+        "--profile", "-p", default="Default", help="Chromium profile dir name, or Firefox profile name"
+    )
+    ap.add_argument("--data-dir", type=Path, help="Chromium user data dir, or a Firefox profile directory")
     ap.add_argument(
         "--file", "-f", type=Path, help="read this SNSS or model-JSON file instead of the profile"
     )
@@ -29,7 +30,7 @@ def _source(ap: argparse.ArgumentParser) -> None:
 
 def _sink(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--json", action="store_true", help="print the model as JSON")
-    ap.add_argument("--out", "-o", type=Path, help="write an SNSS session file")
+    ap.add_argument("--out", "-o", type=Path, help="write a session file in --browser's native format")
     ap.add_argument("--apply", action="store_true", help="write into the browser profile (browser stopped)")
     ap.add_argument("--dry-run", action="store_true", help="describe the change, write nothing")
 
@@ -40,15 +41,12 @@ def load_session(a) -> model.Session:
         if not isinstance(s, model.Session):
             raise SystemExit(f"{a.file} holds a {model.KINDS[type(s)]}, not a session")
         return s
+    ad = adapters.get(a.browser)
     if a.file:
-        return chromium.read(a.file, browser=a.browser)
+        return ad.read(a.file, browser=a.browser)
     if a.live:
         return live.snapshot(a.browser, a.data_dir)
-    adapters.get(a.browser)
-    return chromium.read(
-        chromium.newest_session_file(chromium.sessions_dir(a.browser, a.profile, a.data_dir)),
-        browser=a.browser,
-    )
+    return ad.read_profile(a.browser, a.profile, a.data_dir)
 
 
 def tree(s: model.Session, tabs: bool = False) -> str:
@@ -79,19 +77,16 @@ def emit(s: model.Session, a, note: str = "") -> None:
     if a.json:
         sys.stdout.write(model.dumps(s))
     elif a.out:
-        from tabwright.adapters import snss
-
-        snss.write_commands(str(a.out), snss.build(s))
+        adapters.get(a.browser).write_file(s, a.out)
         print(f"wrote {a.out}", file=sys.stderr)
     elif a.apply and a.live:
         after = live.apply(s, a.browser, a.data_dir)
         print(f"applied live: {len(after.windows)} windows, {len(after.tabs())} tabs", file=sys.stderr)
     elif a.apply:
-        if chromium.pids(a.browser, a.data_dir):
+        ad = adapters.get(a.browser)
+        if ad.pids(a.browser, a.data_dir):
             raise SystemExit(f"{a.browser} is running; run `tabwright stop` first (use --force if hung)")
-        sdir = chromium.sessions_dir(a.browser, a.profile, a.data_dir)
-        out = chromium.write(s, sdir)
-        chromium.mark_crashed(sdir.parent)
+        out = ad.apply(s, a.browser, a.profile, a.data_dir)
         print(f"wrote {out}; {a.browser} will offer to restore it on next start", file=sys.stderr)
     else:
         print(tree(s))
@@ -167,12 +162,12 @@ def cmd_compose(a):
 
 
 def cmd_stop(a):
-    ps = chromium.stop(a.browser, a.data_dir, force=a.force)
+    ps = adapters.get(a.browser).stop(a.browser, a.data_dir, force=a.force)
     print(f"stopped {len(ps)} process(es): {ps}" if ps else f"{a.browser} not running", file=sys.stderr)
 
 
 def cmd_start(a):
-    pid = chromium.start(a.browser, a.data_dir, a.args)
+    pid = adapters.get(a.browser).start(a.browser, a.data_dir, a.args)
     print(f"started {a.browser} pid {pid}", file=sys.stderr)
 
 
@@ -257,6 +252,12 @@ def cmd_live(a):
     elif a.live_cmd == "extension":
         e = live.set_extension(a.id, a.enable, a.browser, a.data_dir)
         print(f"{e['name']}: {'enabled' if e['enabled'] else 'disabled'}")
+
+
+def cmd_policy(a):
+    body, path = policy.build(a.browser, a.force, a.block)
+    print(json.dumps(body, indent=2))
+    print(f"install as root at {path} (e.g. sudo install -D -m 644 FILE {path})", file=sys.stderr)
 
 
 def cmd_tools(a):
@@ -360,6 +361,12 @@ def main(argv=None) -> None:
             g = lp.add_mutually_exclusive_group(required=True)
             g.add_argument("--enable", dest="enable", action="store_true")
             g.add_argument("--disable", dest="enable", action="store_false")
+
+    p = sub.add_parser("policy", help="print a managed-policy file that force-installs or blocks extensions")
+    p.add_argument("--browser", "-b", default="brave")
+    p.add_argument("--force", action="append", default=[], metavar="ID", help="force-install this extension")
+    p.add_argument("--block", action="append", default=[], metavar="ID", help="block this extension")
+    p.set_defaults(fn=cmd_policy)
 
     p = sub.add_parser("gui", help="open the desktop GUI (needs the gui extra)")
     p.set_defaults(fn=cmd_gui)

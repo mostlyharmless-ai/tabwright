@@ -4,11 +4,12 @@ Browser session manager. Windows, tab groups, tabs (and, soon, extensions) as a
 browser-neutral model you can inspect, edit, save as named sets, recompose and
 write back, from a CLI, a desktop GUI, or an agent.
 
-Status: Phase 2b. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) offline
-session read and write, process control, a CLI, a tool registry with starter tools,
-a library of named sets, a PySide6 desktop GUI, and a live path through a companion
-extension: snapshot and edit the running browser's windows, groups and tabs, and list
-or toggle its extensions. Firefox is planned; see `docs/PLAN.md`.
+Status: Phase 3. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) and Firefox
+family (Firefox, Tor Browser) offline session read and write, process control, a CLI,
+a tool registry with starter tools, a library of named sets, a PySide6 desktop GUI, a
+live path through a companion extension (snapshot and edit the running browser's
+windows, groups and tabs; list or toggle its extensions), and managed-policy output
+for durable extension state. Next is the agent surface; see `docs/PLAN.md`.
 
 ## Install
 
@@ -89,6 +90,7 @@ instead of its session file, and `--apply` writes back into the running browser.
 
 ```sh
 tabwright live install -b brave        # host manifest + wrapper; prints the extension dir
+tabwright live install -b firefox      # same for Firefox: ~/.mozilla/native-messaging-hosts
 # load that dir unpacked (brave://extensions, Developer mode) or pass --load-extension=DIR
 tabwright live status -b brave
 tabwright list --live --tabs
@@ -111,6 +113,32 @@ is up.
 Chromium reads host manifests from the browser's default user data dir even when it
 runs on `--user-data-dir`; the host finds the actual data dir from its parent process,
 so one `live install` per browser covers every profile and data dir.
+
+## Firefox and Tor Browser
+
+`-b firefox` reads the profile's session store (`sessionstore-backups/recovery.jsonlz4`
+while running or after a crash, else `sessionstore.jsonlz4`). `--profile` is a name from
+`profiles.ini` ("Default" picks the default-marked one); `--data-dir` is an explicit
+profile directory. Both the deb and the snap profile roots are searched. Tab groups
+(Firefox 138+) map onto the model with Firefox's `gray` spelled `grey`. The mozlz4 codec
+is pure Python; files written by tabwright are stored as LZ4 literals, so they are a
+little larger than Firefox's own.
+
+Apply writes both session files and leaves `sessionCheckpoints.json` in the
+unfinished-shutdown shape, so Firefox restores the session on launch whatever its
+startup-page setting. `-b tor` resolves the Tor Browser Launcher profile; Tor keeps no
+session on disk, so only the live path can read it.
+
+## Extension policy
+
+Durable extension state in both families comes from managed policy files, which live in
+root-owned paths. tabwright prints the file and the path; you install it:
+
+```sh
+tabwright policy -b brave --block <id> --force <id> > tabwright.json
+sudo install -D -m 644 tabwright.json /etc/brave/policies/managed/tabwright.json
+tabwright policy -b firefox --force uBlock0@raymondhill.net
+```
 
 ## How the write path works
 

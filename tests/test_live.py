@@ -23,16 +23,16 @@ def bridge(tmp_path, monkeypatch, replies):
     monkeypatch.setenv("TABWRIGHT_SOCKET", str(sock))
     r_in, w_in = os.pipe()  # extension -> host
     r_out, w_out = os.pipe()  # host -> extension
+    ready = threading.Event()
     t = threading.Thread(
         target=native_host.serve,
-        args=(sock, open(r_in, "rb", buffering=0), open(w_out, "wb", buffering=0)),  # noqa: SIM115
+        args=(sock, open(r_in, "rb", buffering=0), open(w_out, "wb", buffering=0), None, ready),  # noqa: SIM115
         daemon=True,
     )
     t.start()
     e = threading.Thread(target=fake_extension, args=(w_in, r_out, replies), daemon=True)
     e.start()
-    while not sock.exists():
-        pass
+    assert ready.wait(5)
     return t
 
 
@@ -105,3 +105,17 @@ def test_request_id_param_does_not_clobber_sequence(tmp_path, monkeypatch):
     bridge(tmp_path, monkeypatch, {"set_extension": lambda m: {"ext": m["ext"], "seq": m["id"]}})
     r = live.set_extension("abc", False, "brave")
     assert r["ext"] == "abc" and isinstance(r["seq"], int)
+
+
+def test_firefox_install_and_policy(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    _wrapper, manifest = live.install("firefox")
+    assert manifest == tmp_path / ".mozilla/native-messaging-hosts/com.mostlyharmless.tabwright.json"
+    assert json.loads(manifest.read_text())["allowed_extensions"] == [live.GECKO_ID]
+    cli.main(["policy", "-b", "firefox", "--force", "uBlock0@raymondhill.net", "--block", "bad@x"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["policies"]["ExtensionSettings"]["bad@x"]["installation_mode"] == "blocked"
+    cli.main(["policy", "-b", "brave", "--block", "abc"])
+    assert json.loads(capsys.readouterr().out) == {"ExtensionInstallBlocklist": ["abc"]}
