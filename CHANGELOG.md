@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.1.0 (2026-12-05)
+
+First release.
+
+- Browser-neutral model: session > windows > (tabs | groups > tabs), with window geometry,
+  group colour and collapse state, pinned and active tabs; JSON Schema via `tabwright schema`.
+- Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi): SNSS session read and write,
+  restore-on-start marking, process stop/start.
+- Firefox family (Firefox, Tor Browser): sessionstore read and write with a pure-Python
+  mozlz4 codec, profiles.ini resolution over deb and snap roots.
+- Tools: find-duplicates, stats, export, check-urls, dedupe, strip-tracking-params, sort,
+  group-by-domain; `move` with position; `color`; `drop` with rescue.
+- Library of named sets at every scope and `compose` to build sessions from them.
+- PySide6 desktop GUI with drag-and-drop, tool context menus, library pane and tooltips.
+- Live bridge: companion MV3 extension plus native messaging host; `--live` on every
+  command, `push`, extension listing and enable/disable; verified on Brave and Firefox.
+- Managed-policy output for durable extension state.
+- MCP server (`tabwright mcp`) exposing the CLI contract to agents.

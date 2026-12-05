@@ -86,6 +86,8 @@ class Tree(QTreeWidget):
         super().__init__()
         self.win = win
         self.setHeaderLabels(["Item", "URL"])
+        self.headerItem().setToolTip(0, "Window, group or tab; groups are drawn in their colour.")
+        self.headerItem().setToolTip(1, "The tab's URL.")
         self.setColumnWidth(0, 420)
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -146,26 +148,92 @@ class MainWindow(QMainWindow):
         top = QHBoxLayout()
         self.browser = QComboBox()
         self.browser.addItems(sorted(adapters.BROWSERS))
+        self.browser.setToolTip(
+            "Which browser the Load, Stop, Start and Apply buttons act on.\n"
+            "Chromium family: brave, chrome, chromium, edge, vivaldi. Firefox family: firefox, tor."
+        )
         self.profile = QLineEdit("Default")
         self.profile.setFixedWidth(100)
+        self.profile.setToolTip(
+            "Profile to read and write.\nChromium: the profile directory name (Default, Profile 1…).\n"
+            "Firefox: a profile name from profiles.ini; Default picks the default-marked one."
+        )
         self.running = QLabel("")
+        self.running.setToolTip(
+            "Whether the selected browser is running (polled every 2 s).\n"
+            "'+ bridge' means the companion extension is connected, so Load (bridge) and Apply (bridge) work."
+        )
         top.addWidget(QLabel("Browser"))
         top.addWidget(self.browser)
         top.addWidget(QLabel("Profile"))
         top.addWidget(self.profile)
-        for text, slot in [
-            ("Load live", self.load_live),
-            ("Load (bridge)", self.load_bridge),
-            ("Open file…", self.open_file),
-            ("Save SNSS…", self.save_file),
-            ("Stop", self.stop_browser),
-            ("Stop (force)", lambda: self.stop_browser(True)),
-            ("Start", self.start_browser),
-            ("Apply to profile", self.apply),
-            ("Apply (bridge)", self.apply_bridge),
+        for text, slot, tip in [
+            (
+                "Load live",
+                self.load_live,
+                (
+                    "Read the newest session file of the selected profile.\nWorks whether the browser is "
+                    "running or not; while it runs the file may lag a little behind the real tab strip."
+                ),
+            ),
+            (
+                "Load (bridge)",
+                self.load_bridge,
+                (
+                    "Snapshot the running browser through the companion extension: exact live state,\n"
+                    "including window geometry and tab ids. Needs '+ bridge' in the status label."
+                ),
+            ),
+            (
+                "Open file…",
+                self.open_file,
+                "Open a saved session (SNSS, Firefox jsonlz4) or a model JSON file.",
+            ),
+            (
+                "Save SNSS…",
+                self.save_file,
+                (
+                    "Write the tree to a session file in the selected browser's native format,\n"
+                    "without touching any profile."
+                ),
+            ),
+            (
+                "Stop",
+                self.stop_browser,
+                (
+                    "Ask the browser to quit (SIGTERM). It rewrites its session files on the way out.\n"
+                    "Required before Apply to profile."
+                ),
+            ),
+            (
+                "Stop (force)",
+                lambda: self.stop_browser(True),
+                (
+                    "Kill the browser (SIGKILL). Use when it is hung: session files stay exactly as on disk,\n"
+                    "so nothing half-written replaces them."
+                ),
+            ),
+            ("Start", self.start_browser, "Launch the selected browser on the selected profile."),
+            (
+                "Apply to profile",
+                self.apply,
+                (
+                    "Write the tree into the stopped browser's profile as a new session and mark it for restore.\n"
+                    "On next start the browser offers (or performs) the restore. Refused while the browser runs."
+                ),
+            ),
+            (
+                "Apply (bridge)",
+                self.apply_bridge,
+                (
+                    "Make the running browser match the tree, live: tabs are moved, grouped and created;\n"
+                    "live tabs missing from the tree are closed. Asks for confirmation first."
+                ),
+            ),
         ]:
             b = QPushButton(text)
             b.clicked.connect(slot)
+            b.setToolTip(tip)
             top.addWidget(b)
             if text == "Apply to profile":
                 self.apply_btn = b
@@ -173,26 +241,48 @@ class MainWindow(QMainWindow):
         top.addStretch()
 
         self.tree = Tree(self)
+        self.tree.setToolTip(
+            "Windows > groups > tabs, in tab-strip order.\n"
+            "Drag to reorder: tabs into windows or groups, groups between windows.\n"
+            "Right-click for tools, colour, grouping and drop. Changes stay in the tree until you Apply."
+        )
         self.report = QPlainTextEdit()
         self.report.setReadOnly(True)
         self.report.setMaximumBlockCount(5000)
+        self.report.setToolTip("Reports from tools (duplicates, stats, URL checks…) and other messages.")
         left = QSplitter(Qt.Orientation.Vertical)
         left.addWidget(self.tree)
         left.addWidget(self.report)
         left.setSizes([600, 200])
 
         self.lib = QListWidget()
+        self.lib.setToolTip(
+            "Named sets saved as plain JSON under $XDG_DATA_HOME/tabwright/library.\n"
+            "A set is a whole session, a window, a group or a single tab; compose new sessions from them."
+        )
         lib_box = QVBoxLayout()
         lib_box.addWidget(QLabel("Library"))
         lib_box.addWidget(self.lib)
-        for text, slot in [
-            ("Save selected as…", self.lib_save),
-            ("Load into selected", self.lib_load),
-            ("Rename", self.lib_rename),
-            ("Delete", self.lib_delete),
+        for text, slot, tip in [
+            (
+                "Save selected as…",
+                self.lib_save,
+                "Save the selected tree node (or the whole session when nothing is selected) as a named set.",
+            ),
+            (
+                "Load into selected",
+                self.lib_load,
+                (
+                    "Insert the highlighted library set into the selected window or group\n"
+                    "(a saved window or session becomes new windows)."
+                ),
+            ),
+            ("Rename", self.lib_rename, "Rename the highlighted library set."),
+            ("Delete", self.lib_delete, "Delete the highlighted library set from disk."),
         ]:
             b = QPushButton(text)
             b.clicked.connect(slot)
+            b.setToolTip(tip)
             lib_box.addWidget(b)
         lib_w = QWidget()
         lib_w.setLayout(lib_box)
@@ -243,11 +333,27 @@ class MainWindow(QMainWindow):
             wi_item = self.add_item(
                 self.tree.invisibleRootItem(), w, f"Window {wi}  ({len(w.tabs())} tabs)", ""
             )
+            geo = w.geometry
+            wi_item.setToolTip(
+                0,
+                f"w{wi}: {len(w.tabs())} tabs in {len(w.groups())} groups, "
+                f"{sum(isinstance(i, Tab) for i in w.items)} loose\n"
+                + (
+                    f"geometry {geo['width']}×{geo['height']} at ({geo['x']}, {geo['y']}), {geo['state']}"
+                    if geo
+                    else "geometry: browser default"
+                ),
+            )
             wi_item.setExpanded(id(w) in expanded or not expanded)
-            for it in w.items:
+            for ii, it in enumerate(w.items):
                 if isinstance(it, Group):
                     g_item = self.add_item(wi_item, it, f"[{it.title}]  ({len(it.tabs)})", "")
                     g_item.setForeground(0, QColor(COLOR_HEX.get(it.color, "#5f6368")))
+                    g_item.setToolTip(
+                        0,
+                        f"w{wi}/g{ii}: group '{it.title or '(untitled)'}', {it.color}"
+                        f"{', collapsed' if it.collapsed else ''}, {len(it.tabs)} tabs",
+                    )
                     g_item.setExpanded(id(it) in expanded)
                     for t in it.tabs:
                         self.add_tab(g_item, t)
@@ -264,7 +370,9 @@ class MainWindow(QMainWindow):
     def add_tab(self, parent, t: Tab):
         item = self.add_item(parent, t, ("📌 " if t.pinned else "") + (t.title or t.url), t.url)
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsDropEnabled)
-        item.setToolTip(1, t.url)
+        tip = f"{t.title}\n{t.url}" + ("\npinned" if t.pinned else "") + ("\nactive tab" if t.active else "")
+        item.setToolTip(0, tip)
+        item.setToolTip(1, tip)
         return item
 
     def iter_items(self):
@@ -374,24 +482,39 @@ class MainWindow(QMainWindow):
         if not nodes:
             return
         menu = QMenu(self)
+        menu.setToolTipsVisible(True)
         kinds = {model.KINDS[type(n)] for n in nodes}
         if len(kinds) == 1:
             kind = kinds.pop()
             for t in tools.REGISTRY.values():
                 if kind in t.scopes:
                     a = QAction(("✎ " if t.transform else "⌕ ") + t.name, self)
+                    a.setToolTip(
+                        f"{t.help}\n{'Changes the tree' if t.transform else 'Report only'}; "
+                        f"scope: {', '.join(t.scopes)}."
+                    )
                     a.triggered.connect(lambda _=False, t=t, nodes=nodes: self.run_tool(t, nodes))
                     menu.addAction(a)
             menu.addSeparator()
             if kind == "group":
-                menu.addAction("Rename group…", lambda: self.rename_group(nodes[0]))
-                menu.addAction("Ungroup", lambda: self.ungroup(nodes))
+                menu.addAction("Rename group…", lambda: self.rename_group(nodes[0])).setToolTip(
+                    "Change the group's title."
+                )
+                menu.addAction("Ungroup", lambda: self.ungroup(nodes)).setToolTip(
+                    "Dissolve the group; its tabs stay in place as loose tabs."
+                )
             if kind == "tab" and len(nodes) > 1:
-                menu.addAction("Group selected tabs…", lambda: self.group_tabs(nodes))
-        menu.addAction("New window", self.new_window)
+                menu.addAction("Group selected tabs…", lambda: self.group_tabs(nodes)).setToolTip(
+                    "Put the selected tabs into a new group at the position of the first one."
+                )
+        menu.addAction("New window", self.new_window).setToolTip("Add an empty window at the end.")
         if kinds <= {"tab", "group"}:
-            menu.addAction("Colour…", lambda: self.color_nodes(nodes))
-        menu.addAction(f"Drop {len(nodes)} item(s)", lambda: self.drop(nodes))
+            menu.addAction("Colour…", lambda: self.color_nodes(nodes)).setToolTip(
+                "Set a group's colour. A loose tab becomes a one-tab group so it can carry a colour."
+            )
+        menu.addAction(f"Drop {len(nodes)} item(s)", lambda: self.drop(nodes)).setToolTip(
+            "Remove from the tree. Nothing closes in the browser until you Apply."
+        )
         menu.exec(self.tree.viewport().mapToGlobal(pos))
 
     def run_tool(self, t: tools.Tool, nodes: list[Node]):

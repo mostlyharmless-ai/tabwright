@@ -1,42 +1,77 @@
 # tabwright
 
-Browser session manager. Windows, tab groups, tabs (and, soon, extensions) as a
-browser-neutral model you can inspect, edit, save as named sets, recompose and
-write back, from a CLI, a desktop GUI, or an agent.
+[![ci](https://github.com/mostlyharmless-ai/tabwright/actions/workflows/ci.yml/badge.svg)](https://github.com/mostlyharmless-ai/tabwright/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
+![linux](https://img.shields.io/badge/platform-linux-lightgrey)
 
-Status: Phase 4 complete. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) and Firefox
-family (Firefox, Tor Browser) offline session read and write, process control, a CLI,
-a tool registry with starter tools, a library of named sets, a PySide6 desktop GUI, a
-live path through a companion extension (snapshot and edit the running browser's
-windows, groups and tabs; list or toggle its extensions), managed-policy output for
-durable extension state, window geometry, group colour, positional move, a `schema`
-command and an MCP server. See `docs/PLAN.md` for what is verified and what is not.
+**Your browser's windows, tab groups and tabs as a plain, editable model.**
+Inspect them, fix them, save pieces as named sets, recompose, and write back:
+from a CLI, a desktop GUI, or an agent over MCP. Works on the session files of a
+stopped browser, or live inside a running one through a small companion extension.
+
+![tabwright GUI](docs/img/gui.png)
+
+## Why
+
+A browser with hundreds of tabs in thirty groups is a working environment, and browsers
+give you almost no tools to manage it: no way to reorder groups in bulk, dedupe, save a
+group for later, or recover an exact layout after a crash scrambles it. tabwright treats
+the tab strip as data. Every write path honours the order you give it.
+
+- **Browsers**: Brave, Chrome, Chromium, Edge, Vivaldi (Chromium session files) and
+  Firefox, Tor Browser (sessionstore), with a browser-neutral model in between.
+- **Offline**: read the newest session, edit, write it back; the browser restores it on
+  the next start. A forced stop leaves a hung browser's files untouched.
+- **Live**: a companion extension snapshots and reconciles the running browser, and lists
+  or toggles its extensions.
+- **Tools**: dedupe, find duplicates, check URLs, strip tracking parameters, sort, group by
+  domain, export; colour; positional move. One decorated function adds a tool to the CLI,
+  the GUI menu and the agent surface at once.
+- **Library**: save any session, window, group or tab as a named set; compose new sessions
+  from sets.
+- **Agents**: non-interactive CLI with stable JSON, `tabwright schema`, and `tabwright mcp`.
+
+Linux today. The model and the live bridge are platform-neutral; profile discovery and
+process control are not yet ported elsewhere.
 
 ## Install
 
 ```sh
-uv tool install git+https://github.com/mostlyharmless-ai/tabwright
+uv tool install git+https://github.com/mostlyharmless-ai/tabwright --with 'PySide6>=6.7' --with mcp
 # or, in a checkout
-uv sync && uv run tabwright --help
+uv sync --extra gui --extra agent && uv run tabwright --help
 ```
 
-## Use
+The core has no dependencies. `PySide6` is only for `tabwright gui`, `mcp` only for
+`tabwright mcp`.
+
+## Quick start
 
 ```sh
-tabwright list -b brave --tabs                  # tree of the live profile's newest session
-tabwright stop -b brave --force                 # SIGKILL when hung: session files stay as on disk
-tabwright drop w3 --rescue-to w0 --apply        # remove a window, keep its unique tabs, write back
-tabwright start -b brave                        # browser offers to restore the edited session
+tabwright list -b brave --tabs                  # tree of the profile's newest session
+tabwright list --live --tabs                    # the running browser, via the companion
+tabwright dedupe --live --dry-run               # what would change; nothing written
+tabwright dedupe --live --apply                 # do it, live
 tabwright save work w0/g2                       # save a group as a named set
 tabwright compose work notes research --apply   # new session from three named sets
-tabwright list --json                           # the model, for scripts and agents
+tabwright gui                                   # the desktop GUI
+```
+
+Recovering from a hang:
+
+```sh
+tabwright stop -b brave --force                 # SIGKILL: session files stay as on disk
+tabwright drop w3 --rescue-to w0 --apply        # remove a window, keep its unique tabs
+tabwright start -b brave                        # browser offers to restore the edited session
 ```
 
 Node paths: `w0` window, `w0/g2` item 2 of window 0 (a group), `w0/g2/t1` tab in a
 group, `w0/t5` fifth tab of the window counting through groups.
 
-Every command that produces a session accepts `--json`, `--out FILE` (SNSS),
-`--apply` (into the stopped browser's profile) or `--dry-run`.
+Every command that produces a session accepts `--json`, `--out FILE` (the browser's
+native format), `--apply` (into the stopped browser's profile), `--live --apply` (into
+the running browser) or `--dry-run`.
 
 ## Tools
 
@@ -194,6 +229,16 @@ exactly as on disk; a graceful stop lets the browser rewrite them first.
 ```
 
 `extra` carries browser-specific identifiers; the model ignores it.
+
+## Status and roadmap
+
+Everything above is implemented and exercised against real Brave and Firefox profiles;
+`docs/PLAN.md` records the design, what has been verified and what has not. Not yet:
+macOS and Windows profile paths, a signed Firefox build of the companion, Safari.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
