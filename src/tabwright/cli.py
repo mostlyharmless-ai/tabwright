@@ -303,6 +303,14 @@ def cmd_policy(a):
     print(f"install as root at {path} (e.g. sudo install -D -m 644 FILE {path})", file=sys.stderr)
 
 
+def cmd_mcp(a):
+    try:
+        from tabwright import mcp_server
+    except ImportError:
+        raise SystemExit("mcp not installed: pip install 'tabwright[agent]'") from None
+    mcp_server.main()
+
+
 def cmd_tools(a):
     for t in tools.REGISTRY.values():
         print(
@@ -424,6 +432,11 @@ def main(argv=None) -> None:
     p.add_argument("--block", action="append", default=[], metavar="ID", help="block this extension")
     p.set_defaults(fn=cmd_policy)
 
+    p = sub.add_parser(
+        "mcp", help="serve the CLI over the Model Context Protocol on stdio (needs the agent extra)"
+    )
+    p.set_defaults(fn=cmd_mcp)
+
     p = sub.add_parser("gui", help="open the desktop GUI (needs the gui extra)")
     p.set_defaults(fn=cmd_gui)
 
@@ -438,7 +451,10 @@ def main(argv=None) -> None:
     p.set_defaults(fn=cmd_start)
 
     a = ap.parse_args(argv)
-    a.fn(a)
+    try:
+        a.fn(a)
+    except KeyError as e:
+        raise SystemExit(f"no such node: {e.args[0]}") from None
 
 
 if __name__ == "__main__":

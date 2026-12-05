@@ -101,17 +101,20 @@ def loads(text: str) -> Node:
 
 def find(session: Session, path: str) -> Node:
     """Resolve ``w0``, ``w0/g2`` (second-level item index), ``w0/g2/t1`` or ``w0/t3`` (flat tab index)."""
-    parts = path.split("/")
-    node: Node = session.windows[int(parts[0][1:])]
-    for p in parts[1:]:
-        if p[0] == "g" and isinstance(node, Window):
-            node = node.items[int(p[1:])]
-        elif p[0] == "t" and isinstance(node, Window):
-            node = node.tabs()[int(p[1:])]
-        elif p[0] == "t" and isinstance(node, Group):
-            node = node.tabs[int(p[1:])]
-        else:
-            raise KeyError(path)
+    try:
+        parts = path.split("/")
+        node: Node = session.windows[int(parts[0][1:])]
+        for p in parts[1:]:
+            if p[0] == "g" and isinstance(node, Window):
+                node = node.items[int(p[1:])]
+            elif p[0] == "t" and isinstance(node, Window):
+                node = node.tabs()[int(p[1:])]
+            elif p[0] == "t" and isinstance(node, Group):
+                node = node.tabs[int(p[1:])]
+            else:
+                raise KeyError(path)
+    except (IndexError, ValueError):
+        raise KeyError(path) from None
     return node
 
 

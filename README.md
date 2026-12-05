@@ -4,13 +4,13 @@ Browser session manager. Windows, tab groups, tabs (and, soon, extensions) as a
 browser-neutral model you can inspect, edit, save as named sets, recompose and
 write back, from a CLI, a desktop GUI, or an agent.
 
-Status: Phase 4 (agent surface in progress). Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) and Firefox
+Status: Phase 4 complete. Chromium family (Brave, Chrome, Chromium, Edge, Vivaldi) and Firefox
 family (Firefox, Tor Browser) offline session read and write, process control, a CLI,
 a tool registry with starter tools, a library of named sets, a PySide6 desktop GUI, a
 live path through a companion extension (snapshot and edit the running browser's
 windows, groups and tabs; list or toggle its extensions), managed-policy output for
-durable extension state, window geometry, group colour, positional move and a `schema`
-command. An MCP server is next; see `docs/PLAN.md`.
+durable extension state, window geometry, group colour, positional move, a `schema`
+command and an MCP server. See `docs/PLAN.md` for what is verified and what is not.
 
 ## Install
 
@@ -114,6 +114,23 @@ is up.
 Chromium reads host manifests from the browser's default user data dir even when it
 runs on `--user-data-dir`; the host finds the actual data dir from its parent process,
 so one `live install` per browser covers every profile and data dir.
+
+## Agents
+
+`tabwright schema` prints the model's JSON Schema and the command contract. Every command
+is non-interactive: stdout is data, stderr is commentary, exit 0 ok, 1 refused or failed
+with the reason on stderr, 2 usage. With the `agent` extra, `tabwright mcp` serves the
+same contract over the Model Context Protocol on stdio: tools `run` (any CLI argument
+list, returns code/stdout/stderr), `snapshot` (model JSON, live or from file) and `push`
+(model JSON into the running or stopped browser), plus the `tabwright://schema` resource.
+
+```json
+{"mcpServers": {"tabwright": {"command": "tabwright", "args": ["mcp"]}}}
+```
+
+```sh
+uv tool install --editable . --with mcp      # or: pip install 'tabwright[agent]'
+```
 
 ## Geometry, colour, order
 
