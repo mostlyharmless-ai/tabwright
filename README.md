@@ -11,7 +11,7 @@ Inspect them, fix them, save pieces as named sets, recompose, and write back:
 from a CLI, a desktop GUI, or an agent over MCP. Works on the session files of a
 stopped browser, or live inside a running one through a small companion extension.
 
-![tabwright GUI](docs/img/gui.png)
+![tabwright GUI](https://raw.githubusercontent.com/mostlyharmless-ai/tabwright/main/docs/img/gui.png)
 
 ## Why
 
