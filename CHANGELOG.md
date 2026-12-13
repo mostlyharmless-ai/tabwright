@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Named sets are templates: saving and loading drop the running browser's ids, so applying
+  a set opens copies instead of moving open tabs. Older sets are stripped when loaded.
+- `save` refuses to replace an existing set without `--force`; the GUI asks first.
+- The GUI library pane follows the library folder, so sets written by the CLI or an agent
+  appear without a restart; a Refresh button re-reads it on demand.
+
 - JSON documents carry `"schema_version": 1` on their top-level object, and `tabwright
   schema` reports it. Files without it still load; a newer version is refused.
 

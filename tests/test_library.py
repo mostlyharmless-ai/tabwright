@@ -1,0 +1,87 @@
+import json
+
+import pytest
+
+from tabwright import cli, library, model
+from tests.test_cli import _named
+
+
+@pytest.fixture(autouse=True)
+def lib(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    return library.library_dir()
+
+
+def _live_ids(s: model.Session) -> model.Session:
+    """Tag a session the way a live snapshot does."""
+    s.extra.update(seen=[1, 2], live=True, reconcile={"kept": 1})
+    for wi, w in enumerate(s.windows):
+        w.extra.update(windowId=wi, focused=True)
+        for it in w.items:
+            it.extra["tabId" if isinstance(it, model.Tab) else "groupId"] = id(it)
+            for t in getattr(it, "tabs", []):
+                t.extra.update(tabId=id(t), session_id=7)  # session_id: a session-file id, kept
+    return s
+
+
+def _extras(d):
+    out = [d.get("extra", {})]
+    for k in ("windows", "items", "tabs"):
+        for c in d.get(k, []):
+            out += _extras(c)
+    return out
+
+
+def test_sets_are_templates_on_save_and_load(lib):
+    library.save("all", _live_ids(_named()))
+    on_disk = json.loads((lib / "all.json").read_text())
+    keys = {k for e in _extras(on_disk) for k in e}
+    assert keys == {"session_id"}  # every live key gone, the file's own ids kept
+    # a set written before templates: live ids on disk are stripped on load
+    (lib / "old.json").write_text(model.dumps(_live_ids(_named())))
+    loaded = model.to_dict(library.load("old"))
+    assert {k for e in _extras(loaded) for k in e} == {"session_id"}
+    assert [t.url for t in library.load("old").tabs()] == [t.url for t in _named().tabs()]
+
+
+def test_save_refuses_to_replace_without_force(tmp_path, capsys):
+    f = tmp_path / "s.json"
+    f.write_text(model.dumps(_named()))
+    cli.main(["save", "-f", str(f), "work", "group:work"])
+    with pytest.raises(SystemExit) as e:
+        cli.main(["save", "-f", str(f), "work", "w1/group:docs"])
+    assert "exists; pass --force" in str(e.value)
+    assert library.load("work").title == "work"
+    cli.main(["save", "-f", str(f), "work", "w1/group:docs", "--force"])
+    assert library.load("work").title == "Docs"
+
+
+def test_gui_library_pane_follows_the_folder(lib, monkeypatch):
+    pytest.importorskip("PySide6")
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from tabwright.gui import MainWindow
+
+    QApplication.instance() or QApplication([])
+    w = MainWindow()
+    assert w.lib.count() == 0
+    library.save("from-cli", _named().windows[0].items[1])  # written behind the GUI's back
+    w.poll()
+    assert [w.lib.item(i).text() for i in range(w.lib.count())] == ["from-cli  (group)"]
+    w.lib.setCurrentRow(0)
+    library.save("another", _named().windows[1])
+    w.poll()
+    assert w.lib_selected() == "from-cli" and w.lib.count() == 2  # selection kept across a refresh
+
+    # Save selected as… over an existing name asks; "No" leaves the set alone
+    asked = []
+    monkeypatch.setattr("PySide6.QtWidgets.QInputDialog.getText", lambda *a, **k: ("from-cli", True))
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a: asked.append(a[2]) or QMessageBox.StandardButton.No
+    )
+    w.set_session(_named(), "test")
+    w.lib_save()
+    assert asked and "Replace it?" in asked[0] and library.load("from-cli").title == "work"

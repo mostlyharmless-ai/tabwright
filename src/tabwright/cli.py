@@ -164,7 +164,7 @@ def cmd_drop(a):
 def cmd_save(a):
     s = load_session(a)
     node = model.find(s, a.path) if a.path else s
-    print(f"saved {model.KINDS[type(node)]} as {library.save(a.name, node)}", file=sys.stderr)
+    print(f"saved {model.KINDS[type(node)]} as {library.save(a.name, node, force=a.force)}", file=sys.stderr)
 
 
 def cmd_library(a):
@@ -396,6 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
     _source(p)
     p.add_argument("name")
     p.add_argument("path", nargs="?")
+    p.add_argument("--force", action="store_true", help="replace an existing set of that name")
     p.set_defaults(fn=cmd_save)
 
     p = sub.add_parser("library", help="list named sets")
