@@ -218,3 +218,50 @@ The Decision agent-usage-stage-1-safety:6 (01M9PJA1K6638EE4SHKW2QY9CB), "Decisio
 The correct citation is agent-usage-stage-1-safety:5 (01M9PHEMF80BQX1FXBGBZTB45M), "DESIGN NOTE — review round 1 found two holes the charter's 'no extension change' cannot close". The index and the title in the Decision are right; only the identifier in parentheses is wrong. The Decision amends the charter as that note proposes; nothing else in it changes.
 
 <!-- Entry-ID: 01M9PJASR4P8RPV35K63M8T3EN -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:13:36Z
+Index: 8
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #14 update after three review rounds: amen…
+
+Spec: implementer-code
+
+Updates agent-usage-stage-1-safety:4 (01M9PH8HW2M4XRC0H6VXQC98YX), "CONFORMANCE — PR #14". Pull request 14 is at `8baf6ef`; CI passes on Python 3.12 and 3.13; 41 tests.
+
+## What was added since the first conformance entry
+
+Implements the mechanism ratified in agent-usage-stage-1-safety:6 (01M9PJA1K6638EE4SHKW2QY9CB), "Decision: charter amended", parts (a) to (c) of agent-usage-stage-1-safety:5 (01M9PHEMF80BQX1FXBGBZTB45M), "DESIGN NOTE":
+
+- "apply limited to tabs in normal windows": `extension/background.js`, the tab query in `apply`.
+- "the seen-list and the replace flag sent with the apply request and checked by the extension before it changes anything": the seen-list travels inside the session's `extra`, where the snapshot already put it; `replace` is a request parameter; the check is the first thing `apply` does.
+- "the Python preflight kept": `live.apply`, unchanged in role.
+- "companion version 0.1.2 with `live status` reporting an older companion": done, with one change of means, below.
+
+## Deviation from the amendment's wording
+
+`live status` does not compare version numbers. On a scratch profile that had loaded the old extension, the browser kept running the old script across three restarts while reporting the new manifest version, 0.1.2. A version comparison would have reported that profile as guarded when it was not. The ping now carries a flag set by the script itself, and `live status` warns when the flag is absent. Same intent, different signal. Whether a reload on the extensions page clears the stale script was not tested; `docs/PLAN.md` already says it does.
+
+## Added closure criteria, observed
+
+On a fresh scratch profile, with a debug port as an independent view of every page:
+- A tab in an app window survived live applies, with and without replace.
+- With the Python preflight bypassed, the extension refused to close a tab opened after the snapshot, and nothing changed.
+- The original hazard, observed on the stale profile running the old script: a no-change apply closed the app-window tab.
+
+## Review rounds
+
+1. Two P1 (race; window-scope mismatch). Halted, design note, charter amended, fixed in `a3be884`.
+2. Two P2. The GUI's handling of a companion-side refusal: a real defect in this change, fixed in `b3ba394` with a test. The MCP `push` tool lacking a replace argument: not folded, recorded on issue 10.
+3. One P2, the same MCP `push` finding again, now with the point that the refusal text tells the caller to pass `--replace`, which that tool cannot do.
+
+## Open for Caleb
+
+The repeated finding is a scope question, not a defect in what the charter asks for: this stage's recorded deviation 2 (agent-usage-stage-1-safety:3, 01M9PH6DHFVV6QVX8PFKX8FRSP) left the MCP server untouched on purpose. Folding it means a `replace` argument on MCP `push`, defaulting to false. It would not widen what an MCP caller can do, because the `run` tool already accepts `--replace`. Not folding it leaves the reviewer without an approval of this candidate.
+
+## A mistake in the branch history
+
+`b3ba394` also committed two tool configuration files (`.serena/`) that a review tool had written into the working tree; `8baf6ef` removes them. Generic settings, nothing private. The staged set was not checked before that commit.
+
+<!-- Entry-ID: 01M9PJTM7W6BVJBRQ55KTYYB06 -->
