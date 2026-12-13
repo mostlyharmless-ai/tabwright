@@ -1,7 +1,7 @@
 # agent-usage-issue-17-tab-kind
 
 Topic: agent-usage-issue-17-tab-kind
-Status: OPEN
+Status: CLOSED
 Ball: Claude Code (calebjacksonhoward)
 
 ---
