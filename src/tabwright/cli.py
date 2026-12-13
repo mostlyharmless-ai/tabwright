@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-from tabwright import adapters, library, live, model, policy, tools
+from tabwright import __version__, adapters, library, live, model, policy, tools
 
 
 def _source(ap: argparse.ArgumentParser) -> None:
@@ -33,6 +33,9 @@ def _sink(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--out", "-o", type=Path, help="write a session file in --browser's native format")
     ap.add_argument("--apply", action="store_true", help="write into the browser profile (browser stopped)")
     ap.add_argument("--dry-run", action="store_true", help="describe the change, write nothing")
+    ap.add_argument(
+        "--replace", action="store_true", help="with --live --apply: also close tabs the session never saw"
+    )
 
 
 def load_session(a) -> model.Session:
@@ -71,6 +74,16 @@ def t_short(t: model.Tab) -> str:
 
 def emit(s: model.Session, a, note: str = "") -> None:
     if a.dry_run:
+        if a.live:  # say what the running browser would lose and gain, not only the result
+            ch = live.change(s, live.snapshot(a.browser, a.data_dir))
+            print("live change: " + ", ".join(f"{k} {_n(v)}" for k, v in ch.items()), file=sys.stderr)
+            for k in ("close", "open"):
+                for t in ch[k]:
+                    print(f"  {k}: {t_short(model.Tab(**t))}", file=sys.stderr)
+            if ch["unseen"]:
+                print("apply would be refused without --replace (unseen tabs)", file=sys.stderr)
+            if a.json:
+                print(json.dumps(ch, indent=2, ensure_ascii=False))
         print(note or "dry run; would write:", file=sys.stderr)
         print(tree(s), file=sys.stderr)
         return
@@ -80,7 +93,7 @@ def emit(s: model.Session, a, note: str = "") -> None:
         adapters.get(a.browser).write_file(s, a.out)
         print(f"wrote {a.out}", file=sys.stderr)
     elif a.apply and a.live:
-        after = live.apply(s, a.browser, a.data_dir)
+        after = live.apply(s, a.browser, a.data_dir, replace=a.replace)
         print(f"applied live: {len(after.windows)} windows, {len(after.tabs())} tabs", file=sys.stderr)
     elif a.apply:
         ad = adapters.get(a.browser)
@@ -92,6 +105,10 @@ def emit(s: model.Session, a, note: str = "") -> None:
         print(tree(s))
     if note:
         print(note, file=sys.stderr)
+
+
+def _n(v) -> int:
+    return v if isinstance(v, int) else len(v)
 
 
 def cmd_list(a):
@@ -227,8 +244,11 @@ def cmd_schema(a):
             "--json": "model JSON on stdout",
             "--out FILE": "session file in --browser's native format",
             "--apply": "write into the stopped browser's profile (restore offered on next start)",
-            "--live --apply": "reconcile the running browser (tabs absent from the session are closed)",
-            "--dry-run": "tree of the result on stderr, nothing written",
+            "--live --apply": "reconcile the running browser (tabs absent from the session are closed); "
+            "refused, exit 1, if that would close a tab the session's source snapshot never saw",
+            "--live --apply --replace": "the same, closing unseen tabs too",
+            "--dry-run": "tree of the result on stderr, nothing written; with --live also the tabs "
+            "that would close, open and move (--json: the same as data on stdout)",
         },
         "tools": {
             t.name: {
@@ -320,6 +340,7 @@ def cmd_tools(a):
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="tabwright", description=__doc__.splitlines()[0])
+    ap.add_argument("--version", action="version", version=f"tabwright {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("list", help="show windows, groups and tabs")

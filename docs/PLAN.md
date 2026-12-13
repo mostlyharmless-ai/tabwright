@@ -73,6 +73,14 @@ of tabs whose URL exists nowhere else).
    with the SDK's in-memory client and against the running Brave. Bad node paths now exit 1
    with a message instead of a traceback.
 
+5. **Agent safety** (2026-12-12): `live.change` computes what an apply would do by tab id,
+   as the extension matches; `live.apply` refuses closes the session's snapshot never saw
+   (`extra.seen`, written by `live.snapshot`; inside `extra`, so the JSON shape is unchanged)
+   unless `--replace`; live `--dry-run` prints the change; `--version`. Python only, no
+   extension change. Verified on a scratch Brave profile: a tab opened after the snapshot
+   refuses the push; a session-file session refuses; the dry-run's close and open lists
+   matched the apply; an id-less push with `--replace` closed and recreated every tab.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default

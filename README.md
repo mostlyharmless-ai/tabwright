@@ -134,6 +134,7 @@ tabwright live status -b brave
 tabwright list --live --tabs
 tabwright dedupe --live --apply        # any transform, applied to the running browser
 tabwright list --live --json > s.json  # edit, then:
+tabwright push -f s.json --live --dry-run   # which tabs would close, open, move
 tabwright push -f s.json --live        # reconcile the browser to the file
 tabwright live extensions
 tabwright live extension <id> --disable
@@ -144,7 +145,14 @@ nativeMessaging`) connects to the native messaging host `tabwright.native_host`,
 the browser launches. The host listens on `$XDG_RUNTIME_DIR/tabwright/<browser>.sock`
 and relays one JSON request per connection. Reconcile rules on apply: tabs, groups and
 windows carrying ids in `extra` are moved and regrouped; nodes without ids are created;
-live tabs absent from the session are closed. In the GUI, "Load (bridge)" and "Apply
+live tabs absent from the session are closed.
+
+A live snapshot records the tabs it saw. Apply takes a fresh look first and refuses (exit 1)
+if it would close a tab the session never saw: one opened since the snapshot, or any open
+tab when the session came from a file, a named set or `compose`. Read again and redo the
+edit, or pass `--replace` when closing them is what you mean. `--dry-run` with `--live`
+lists the tabs that would close and open and counts the moves (`--json` for the same as
+data), so the change can be shown before it is made. In the GUI, "Load (bridge)" and "Apply
 (bridge)" use the same path, and the running indicator shows "+ bridge" when the socket
 is up.
 
