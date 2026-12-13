@@ -62,3 +62,34 @@ Spec: planner-architecture
 - Reserved: nothing.
 
 <!-- Entry-ID: 01M9PTP0T9F7TJQRZWWKVW2AY3 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:34:48Z
+Index: 2
+Role: tester
+Type: Note
+Title: CONFORMANCE — stage 4 findings: tabs and pages are untouche…
+
+Spec: tester
+
+Against the closure criteria of agent-usage-stage-4-churn:0 (01M9PTNFSPNJEYS77NK92G7S73), "CHARTER — stage 4". Two fresh scratch Brave profiles (Brave 157 / 1.99.57, companion 0.1.2); the working browser was not written to. The full numbers are on issue 13.
+
+**Criterion 1, observed:**
+- **Tab ids kept:** yes, on all five applies; tabs are moved, not recreated.
+- **Pages reloaded:** none of 120, by `performance.timeOrigin` over a debug port.
+- **Titles, colours, collapsed states:** all survived.
+- **Duration:** about 0.6 s per apply, at 40 groups and 120 tabs.
+- **Group ids:** all 40 changed on every apply, though one group was edited.
+- **Brave's saved-tab-group store** (`Sync Data/LevelDB`, read from copies): build only gave 40 group and 120 tab records, none orphaned; build plus five applies gave 40 group and 320 tab records, 200 orphaned. That is one orphaned tab record per group per apply, and they persisted across a restart.
+
+**Not observable in this session, with what was tried:** whether a group pinned to the toolbar is lost (not set up); whether Brave Sync carries the churn (no sync on scratch profiles); atomicity on failure (needs an injected fault).
+
+**Context, not attributed:** a read-only copy of the working profile's store, counts only, the copy deleted after: 84 group records for 47 open groups, 1316 tab records for about 594 open tabs, 247 orphaned tab records. Saved closed groups explain part of that; how much comes from live applies is not known.
+
+**Criterion 2:** recorded here and on issue 13.
+
+**Criterion 3, recommendation:** a reconcile that keeps existing groups is worth its own ratification, but is not urgent. It would update a kept group's title, colour and collapsed state in place, move tabs into and out of it, and create only new groups. That removes the orphan build-up and gives group ids that survive an apply, which also makes them usable as handles across calls. It is an extension change, so it needs scratch verification on Brave and, ideally, Firefox. It is outside the plan ratified at agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG); deciding it is Caleb's.
+
+**No code changed in this stage.** Issue 13 stays open pending that decision.
+
+<!-- Entry-ID: 01M9PTX5S0VQ88Z2SYGW5YGSC8 -->
