@@ -1,0 +1,11 @@
+{
+  "id": "thread:agent-usage-stage-2-reads",
+  "type": "thread",
+  "topic": "agent-usage-stage-2-reads",
+  "title": "agent-usage-stage-2-reads",
+  "status": "OPEN",
+  "ball": "Claude Code (calebjacksonhoward)",
+  "created": "2026-12-13T02:27:54Z",
+  "last_updated": "2026-12-13T02:27:54Z",
+  "entry_count": 1
+}
