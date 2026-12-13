@@ -400,7 +400,15 @@ class MainWindow(QMainWindow):
                     return True
             return False
 
-        return [it.data(0, NODE) for it in self.tree.selectedItems() if not covered(it)]
+        def position(it):
+            path = []
+            while it is not None:
+                path.append((it.parent() or self.tree.invisibleRootItem()).indexOfChild(it))
+                it = it.parent()
+            return tuple(reversed(path))
+
+        kept = sorted((it for it in self.tree.selectedItems() if not covered(it)), key=position)
+        return [it.data(0, NODE) for it in kept]  # in tree order, whatever order they were clicked in
 
     # ------------------------------------------------------------ source / sink
     def load_live(self):

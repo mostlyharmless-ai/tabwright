@@ -281,7 +281,16 @@ class LibraryTree(QTreeWidget):
                 p = p.parent()
             return False
 
-        return [it for it in self.selectedItems() if not covered(it)]
+        # in tree order, not the order of clicking: a moved selection keeps its tab-strip order
+        return sorted((it for it in self.selectedItems() if not covered(it)), key=self.position)
+
+    def position(self, item: QTreeWidgetItem) -> tuple:
+        path = []
+        while item is not None:
+            parent = item.parent() or self.invisibleRootItem()
+            path.append(parent.indexOfChild(item))
+            item = item.parent()
+        return tuple(reversed(path))
 
     def items(self):
         stack = [self.invisibleRootItem()]
@@ -478,6 +487,10 @@ class LibraryTree(QTreeWidget):
             m.addSeparator()
         m.addAction("New set from URLs…", self.new_from_urls)
         m.addAction("Undo last library edit", self.undo).setEnabled(bool(self.undo_stack))
+        with self.hold():  # the chosen action runs inside exec; its row must survive a poll
+            self.show_menu(m, pos)
+
+    def show_menu(self, m: QMenu, pos):
         m.exec(self.viewport().mapToGlobal(pos))
 
     def open_in_browser(self, node: Node):

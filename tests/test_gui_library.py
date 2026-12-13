@@ -323,3 +323,33 @@ def test_an_unreadable_set_is_deletable_and_undo_restores_its_bytes(win):
     assert not library.exists("junk")
     w.lib.undo()
     assert (library.library_dir() / "junk.json").read_bytes() == raw
+
+
+def test_a_multi_selection_keeps_tree_order_whatever_the_click_order(win, monkeypatch):
+    w = win
+    library.save("work", _named().windows[0].items[1])  # repo, CI
+    library.save("docs", _named().windows[1])
+    w.lib.refresh(force=True)
+    w.lib.clearSelection()
+    find(w, "work", "CI").setSelected(True)  # clicked first
+    find(w, "work", "repo").setSelected(True)
+    assert [it.text(0) for it in w.lib.top_selected()] == ["repo", "CI"]
+    moving = [(it.data(0, NODE), it.data(0, SET)) for it in w.lib.top_selected()]
+    target, tset, index = w.lib.target_at(rows(w)["docs"].child(0), ON)
+    w.lib.move_within(moving, target, tset, index)
+    assert [t.title for t in disk("docs").items[0].tabs][-2:] == ["repo", "CI"]
+    w.set_session(_named(), "test")
+    for it in w.iter_items():
+        if it.text(0) in ("CI", "repo"):
+            it.setSelected(True)
+    assert [n.title for n in w.top_selected_nodes()] == ["repo", "CI"]
+
+
+def test_the_context_menu_holds_the_pane(win, monkeypatch):
+    w = win
+    library.save("docs", _named().windows[1])
+    w.lib.refresh(force=True)
+    held = []
+    monkeypatch.setattr(w.lib, "show_menu", lambda m, pos: held.append(w.lib.busy))
+    w.lib.menu(w.lib.visualItemRect(rows(w)["docs"]).center())
+    assert held == [1]  # a poll while the menu is open does not re-read
