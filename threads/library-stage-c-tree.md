@@ -262,3 +262,25 @@ Implements library-stage-c-tree:4 (01M9QA17WKSNA91TP0YYFP1B43), ratified by libr
 The CLI's `save`, `rename` and `delete` were also exercised on a scratch copy of the library.
 
 <!-- Entry-ID: 01M9QAWEAEDF7NTNX92V5ZTVXN -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T09:22:15Z
+Index: 6
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #28 on the amended design: rounds 15 and 1…
+
+Spec: implementer-code
+
+Pull request 28, head `02097dc`, based on `main`. It implements library-stage-c-tree:0 (01M9Q51WMJ54AKMB3FNJP3K687) as amended by library:7 (01M9QAFZHWWMG0HWPG3H248M1C). The rework is recorded in the "REWORK" entry on this thread.
+
+**Review on the amended design:**
+- **Round 15:** one P1 and two P2, all implementation slips inside the design: a target captured after a dialog rather than before; a menu row reused after a re-read; a part-way undo blocking its retry. Each was fixed locally with a test. The P1 streak since the `Directed:` line is one.
+- **Round 16:** no findings.
+
+**Closure criteria:**
+1. **One pull request closing issues 24 and 25, tests green:** 88 tests; CI green on Python 3.12 and 3.13.
+2. **The real drag by hand:** still to do, by Caleb.
+3. **Merged on Caleb's approval of that merge:** waits on criterion 2.
+
+<!-- Entry-ID: 01M9QBBH4E3BVQVNG94VA7W9SN -->
