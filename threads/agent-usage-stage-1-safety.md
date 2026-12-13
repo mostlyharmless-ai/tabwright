@@ -203,3 +203,18 @@ Anything in part (c) of the note; issue 13; merging. Reloading the companion in 
 [watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. Shown the two review findings and the choice between amending the charter to allow a small extension change (recommended) or merging as it is, he answered: "Go with your recommendation, please."]
 
 <!-- Entry-ID: 01M9PJA1K6638EE4SHKW2QY9CB -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:04:57Z
+Index: 7
+Role: scribe
+Type: Note
+Title: CORRECTION — wrong identifier in the amendment Decision's c…
+
+Spec: planner-architecture
+
+The Decision agent-usage-stage-1-safety:6 (01M9PJA1K6638EE4SHKW2QY9CB), "Decision: charter amended — the close guard is enforced inside the extension, on normal windows only", cites the design note with an identifier that does not exist. The author wrote it without reading it back from the thread.
+
+The correct citation is agent-usage-stage-1-safety:5 (01M9PHEMF80BQX1FXBGBZTB45M), "DESIGN NOTE — review round 1 found two holes the charter's 'no extension change' cannot close". The index and the title in the Decision are right; only the identifier in parentheses is wrong. The Decision amends the charter as that note proposes; nothing else in it changes.
+
+<!-- Entry-ID: 01M9PJASR4P8RPV35K63M8T3EN -->
