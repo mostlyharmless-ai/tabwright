@@ -449,3 +449,20 @@ The plan ratified at agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG) gains a fifth st
 [watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. Shown the stage 4 findings and asked "should tabwright get a reconcile that keeps existing groups and changes only what was edited? ... It means another extension change and a new plan stage, since your ratification covered verification only. My recommendation is yes, but it is not urgent.", he answered: "Go with your recommendation on the group-preserving reconcile".]
 
 <!-- Entry-ID: 01M9PVVXSBD3Q2PH6XBNDWMX39 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:26:25Z
+Index: 14
+Role: scribe
+Type: Note
+Title: Stage 4 closed; stage 5 (group-preserving reconcile) merged…
+
+Spec: planner-architecture
+
+**Stage 4** closed: agent-usage-stage-4-churn:3 (01M9PVX5QARSFGDY75W6XVB2J6).
+
+**Stage 5**, ratified at agent-usage:13 (01M9PVVXSBD3Q2PH6XBNDWMX39): pull request 18 merged as `f6b0c62`, issue 13 closed. A live apply now keeps existing groups and edits them in place. The stage closes once the companion in the working browser is reloaded to 0.1.3.
+
+**Plan state:** issues 3 to 13 closed across pull requests 14, 15, 16 and 18. One issue remains open, 17 (group tabs lack `"kind"` in the JSON). It was found during stage 5 and is outside every ratified stage.
+
+<!-- Entry-ID: 01M9PXVPY86AWXQP1D05NQQRKS -->
