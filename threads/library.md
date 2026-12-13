@@ -54,3 +54,30 @@ Done today on Caleb's instruction: each of the 47 live groups saved as its own s
 **Verification:** unit tests per stage. Stage B is checked on a scratch Brave profile: a deployed window opens copies while the originals stay in place, and no existing tab or group changes, observed with a debug port.
 
 <!-- Entry-ID: 01M9Q2KXFZ53VPYJ0A5AS7FSCZ -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T06:53:26Z
+Index: 1
+Role: planner
+Type: Decision
+Title: Decision: the library plan is ratified, in two stages
+
+Spec: planner-architecture
+
+## What is decided
+
+The plan in library:0 (01M9Q2KXFZ53VPYJ0A5AS7FSCZ), "Library: discovery and proposed plan", section "Proposed plan", is ratified for execution, on branches and pull requests. Each pull request merges only on Caleb's approval of that merge.
+
+## Stages and issues
+
+1. **Stage A, library hygiene:** sets are templates (issue 21); refuse silent overwrite (issue 22); the GUI library pane follows the folder, plus a Refresh button (issue 23).
+2. **Stage B, define and deploy:** `new-set` and "New set from URLs…" (issue 24); `open` and the GUI's "Open in browser" and "Deploy window", additive (issue 25).
+
+## Not covered
+
+A command channel into the GUI; links between sets; any change to the companion extension. Either stage needing an extension change comes back for its own ratification.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. Shown the library plan (Stage A: sets as templates, refuse silent overwrite, GUI library refresh; Stage B: new-set from URLs, open sets as a new running window additively, GUI Open in browser and Deploy window) and asked "Do you approve this plan?", he answered: "I approve."]
+
+<!-- Entry-ID: 01M9Q2V1AQMQDWEJBA5R4VPRV2 -->
