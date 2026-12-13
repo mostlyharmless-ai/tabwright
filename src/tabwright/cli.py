@@ -180,24 +180,72 @@ def cmd_show(a):
         print(tree(node, True))
 
 
-def cmd_compose(a):
-    """Assemble a session: sessions contribute windows, windows stay windows,
-    groups and tabs collect into one new window (or one each with --separate)."""
-    s = model.Session(browser=a.browser)
-    bucket = model.Window()
-    for name in a.names:
+def windows_from_sets(names: list[str], separate: bool = False) -> list[model.Window]:
+    """Sessions contribute their windows, windows stay windows, groups and tabs collect into one
+    new window (or one each with ``separate``). Sets load as templates: no live ids."""
+    out, bucket = [], model.Window()
+    for name in names:
         node = library.load(name)
         if isinstance(node, model.Session):
-            s.windows.extend(node.windows)
+            out.extend(node.windows)
         elif isinstance(node, model.Window):
-            s.windows.append(node)
-        elif a.separate:
-            s.windows.append(model.Window(items=[node]))
+            out.append(node)
+        elif separate:
+            out.append(model.Window(items=[node]))
         else:
             bucket.items.append(node)
     if bucket.items:
-        s.windows.append(bucket)
-    emit(s, a)
+        out.append(bucket)
+    return out
+
+
+def cmd_compose(a):
+    """Assemble a session from named sets."""
+    emit(model.Session(browser=a.browser, windows=windows_from_sets(a.names, a.separate)), a)
+
+
+def cmd_open(a):
+    """Open named sets as new windows in the running browser, changing nothing else."""
+    new = windows_from_sets(a.names, a.separate)
+    for attempt in (1, 2):
+        now = live.snapshot(a.browser, a.data_dir)
+        s = model.from_dict(model.to_dict(now))  # the browser as it is, plus the new windows
+        s.windows.extend(new)
+        if a.dry_run:
+            ch = live.change(s, now)
+            print(
+                f"would open {len(new)} window(s), {len(ch['open'])} tab(s); nothing closes", file=sys.stderr
+            )
+            print(tree(model.Session(windows=new), True), file=sys.stderr)
+            return
+        try:
+            after = live.apply(s, a.browser, a.data_dir)
+        except SystemExit as e:
+            # A tab opened between the read and the apply: the guard refuses, so read again once.
+            if attempt == 2 or "refused: applying would close" not in str(e):
+                raise
+            continue
+        r = after.extra.get("reconcile") or {}
+        print(
+            f"opened {len(new)} window(s), {sum(len(w.tabs()) for w in new)} tab(s); "
+            f"{r.get('created', '?')} group(s) created, {r.get('kept', '?')} kept unchanged",
+            file=sys.stderr,
+        )
+        return
+
+
+def cmd_new_set(a):
+    """Write a named set from URLs: a group or a window."""
+    urls = [u.strip() for u in (sys.stdin.read().splitlines() if a.urls == ["-"] else a.urls)]
+    urls = [u for u in urls if u]
+    if not urls:
+        raise SystemExit("new-set needs at least one URL (arguments, or - for one per line on stdin)")
+    tabs = [model.Tab(url=u) for u in urls]
+    if a.group is not None:
+        node = model.Group(title=a.group, color=a.color, collapsed=a.collapsed, tabs=tabs)
+    else:
+        node = model.Window(items=tabs)
+    print(f"saved {model.KINDS[type(node)]} as {library.save(a.name, node, force=a.force)}", file=sys.stderr)
 
 
 def cmd_stop(a):
@@ -413,6 +461,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("names", nargs="+")
     p.add_argument("--separate", action="store_true", help="one window per group/tab set")
     p.set_defaults(fn=cmd_compose)
+
+    p = sub.add_parser(
+        "open", help="open named sets as new window(s) in the running browser, changing nothing else"
+    )
+    p.add_argument("--browser", "-b", default="brave")
+    p.add_argument("--data-dir", type=Path)
+    p.add_argument("names", nargs="+")
+    p.add_argument("--separate", action="store_true", help="one window per group/tab set")
+    p.add_argument("--dry-run", action="store_true", help="show what would open, open nothing")
+    p.set_defaults(fn=cmd_open)
+
+    p = sub.add_parser("new-set", help="save a named set made from URLs: a group or a window")
+    p.add_argument("name")
+    kind = p.add_mutually_exclusive_group(required=True)
+    kind.add_argument("--group", metavar="TITLE", help="make a group with this title")
+    kind.add_argument("--window", action="store_true", help="make a window of loose tabs")
+    p.add_argument("--color", choices=model.GROUP_COLORS, default="grey", help="group colour")
+    p.add_argument("--collapsed", action="store_true", help="group starts collapsed")
+    p.add_argument("--force", action="store_true", help="replace an existing set of that name")
+    p.add_argument("urls", nargs="+", metavar="URL", help="URLs, or - to read one per line from stdin")
+    p.set_defaults(fn=cmd_new_set)
 
     p = sub.add_parser("move", help="move a tab or group (SRC) into a window or group (DST)")
     _source(p)

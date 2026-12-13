@@ -59,6 +59,8 @@ tabwright dedupe --live --dry-run               # what would change; nothing wri
 tabwright dedupe --live --apply                 # do it, live
 tabwright save work w0/g2                       # save a group as a named set
 tabwright compose work notes research --apply   # new session from three named sets
+tabwright new-set news --group News https://a.example https://b.example   # a set from URLs
+tabwright open news work                        # open sets as a new window in the running browser
 tabwright gui                                   # the desktop GUI
 ```
 
@@ -119,7 +121,8 @@ the resulting session through the chosen sink. Adding a tool is one decorated
 function in `tools.py`; the CLI, scope checks and help text follow from the registry.
 
 Library: `save NAME [PATH] [--force]`, `library`, `show NAME`, `rename OLD NEW`, `delete NAME`,
-`compose NAME... [--separate]`. A named set is a template: saving and loading drop the
+`compose NAME... [--separate]`, `new-set NAME (--group TITLE [--color C] [--collapsed] |
+--window) URL... | -`, `open NAME... [--separate] [--dry-run]`. A named set is a template: saving and loading drop the
 running browser's ids, so applying a set opens copies of its tabs and never moves the
 open ones. Saving over an existing name needs `--force`. Sets are plain JSON files in
 `$XDG_DATA_HOME/tabwright/library`; the GUI's library pane follows that folder.
