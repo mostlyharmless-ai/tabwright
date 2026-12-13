@@ -233,9 +233,17 @@ class LibraryTree(QTreeWidget):
                 row.setFlags(row.flags() & ~(Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled))
                 continue
             row.setFlags(row.flags() | Qt.ItemFlag.ItemIsDragEnabled)  # dragged out as a copy; never moved
-            if isinstance(sets[name], Group):
-                self.style_group(row, sets[name], title_column=False)
-            self.fill(row, sets[name], name)
+            try:
+                if isinstance(sets[name], Group):
+                    self.style_group(row, sets[name], title_column=False)
+                self.fill(row, sets[name], name)
+            except (TypeError, ValueError, AttributeError):  # one bad set must not break the pane
+                row.takeChildren()
+                row.setText(1, "(unreadable)")
+                row.setData(0, NODE, None)
+                row.setForeground(0, QColor("#888"))
+                row.setFlags(row.flags() & ~(Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled))
+                sets[name] = None
         for it in self.items():
             k = self.key(it)
             it.setExpanded(k in expanded)

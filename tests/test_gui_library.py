@@ -451,3 +451,12 @@ def test_a_set_with_a_malformed_extra_is_listed_unreadable(win):
     )
     w.lib.refresh(force=True)  # also what MainWindow does at start-up
     assert rows(w)["odd"].text(1) == "(unreadable)" and rows(w)["fine"].text(1) == "(window)"
+
+
+def test_a_set_with_a_wrongly_typed_field_is_listed_unreadable(win):
+    w = win
+    library.save("fine", _named().windows[1])
+    bad = '{"kind": "window", "items": [{"kind": "tab", "url": "https://e/", "title": 42}]}'
+    (library.library_dir() / "numeric-title.json").write_text(bad)
+    w.lib.refresh(force=True)
+    assert rows(w)["numeric-title"].text(1) == "(unreadable)" and rows(w)["fine"].text(1) == "(window)"
