@@ -546,3 +546,18 @@ The block proposed in section B of agent-usage:0 (01M9PEGJRNWVQW18V9DRZ2D9EC) is
 - **Also covered:** scratch profiles for write tests, reloading the companion after an upgrade, and friction reports through the issue template.
 
 <!-- Entry-ID: 01M9PZP79PT51XWTM1S3J1KYN6 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T06:28:06Z
+Index: 19
+Role: scribe
+Type: Note
+Title: Schema version added (PR 20); nothing open in this program
+
+Spec: planner-architecture
+
+On Caleb's direction, every JSON document tabwright writes now carries `"schema_version": 1`, and a newer version is refused: agent-usage-schema-version (Closure entry there); pull request 20 merged as `2596f34`. This settles the question left open by issue 17's fix.
+
+**State of the program:** the five stages are closed; issue 17 is fixed; the MCP server is registered; the guidance is adopted. The repository has no open issues, and nothing in this program waits on a decision.
+
+<!-- Entry-ID: 01M9Q1CMBBN6X39JT1T8C0SY1H -->
