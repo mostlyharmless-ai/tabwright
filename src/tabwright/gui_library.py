@@ -4,6 +4,7 @@ copies out. Every edit writes the affected set files at once, and Ctrl+Z undoes 
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -146,9 +147,11 @@ class LibraryTree(QTreeWidget):
         self.main_tree_nodes = main_tree_nodes  # the main tree's selected nodes, for drops from it
         self.opener = opener  # opens a list of windows in the running browser
         self.sets: dict[str, Node | None] = {}
+        self.loaded: dict[str, bytes] = {}  # each file exactly as last read: an edit needs it unchanged
+        self.busy = 0  # while a dialog or an edit of ours is open, the pane does not re-read
         self.sig = None
-        # one step per edit: (file, its text before, its text as the edit left it); None = no file
-        self.undo_stack: list[list[tuple[Path, str | None, str | None]]] = []
+        # one step per edit: (file, its bytes before, its bytes as the edit left it); None = no file
+        self.undo_stack: list[list[tuple[Path, bytes | None, bytes | None]]] = []
         self.building = False
         self.setHeaderLabels(["Library", ""])
         self.setColumnWidth(0, 260)
@@ -183,15 +186,38 @@ class LibraryTree(QTreeWidget):
             item = item.parent()
         return (item.data(0, SET), *reversed(path))
 
+    @contextlib.contextmanager
+    def hold(self):
+        """No re-read while a dialog of ours is open: it would delete the rows the dialog acts on.
+        A change made meanwhile is caught when the edit writes (see ``write``)."""
+        self.busy += 1
+        try:
+            yield
+        finally:
+            self.busy -= 1
+
     def refresh(self, force: bool = False):
+        S = QAbstractItemView.State
+        if not force and (self.busy or self.state() in (S.EditingState, S.DraggingState)):
+            return  # mid-dialog, mid-rename or mid-drag: re-reading would delete the rows in use
         sig = library.signature()
         if sig == self.sig and not force:
             return
-        names = library.names()  # read fully before touching the pane
-        sets = {n: (None if kind == "unreadable" else _load(n)) for n, kind in names}
+        names, sets, loaded = [], {}, {}  # read fully, from the same bytes, before touching the pane
+        for p in sorted(library.library_dir().glob("*.json")):
+            data = _bytes(p)
+            if data is None:
+                continue
+            try:
+                node = library.template(model.loads(data.decode()))
+                kind = model.KINDS[type(node)]
+            except ValueError:  # bad JSON, bad shape, a newer version, or not UTF-8
+                node, kind = None, "unreadable"
+            names.append((p.stem, kind))
+            sets[p.stem], loaded[p.stem] = node, data
         expanded = {self.key(it) for it in self.items() if it.isExpanded()}
         selected = {self.key(it) for it in self.selectedItems()}
-        self.sig, self.sets = sig, sets
+        self.sig, self.sets, self.loaded = sig, sets, loaded
         self.building = True
         self.clear()
         for name, kind in names:
@@ -266,28 +292,41 @@ class LibraryTree(QTreeWidget):
                 yield it.child(i)
 
     # ------------------------------------------------------------ writing
-    def write(self, names: list[str], deleted: list[str] = (), created: list[str] = ()):
-        """Save the named sets (and remove or create files), recording one undo step."""
-        step = []
-        for n in {*names, *deleted, *created}:
-            p = library.library_dir() / f"{n}.json"
-            step.append((p, p.read_text() if p.exists() else None))
-        for n in names:
+    def path(self, name: str) -> Path:
+        return library.library_dir() / f"{name}.json"
+
+    def stale(self, names, created=(), replace=()) -> list[str]:
+        """Sets changed on disk since the pane read them (or created meanwhile): writing them would
+        overwrite work done elsewhere. ``replace`` names were confirmed for replacing."""
+        out = [n for n in names if n not in replace and _bytes(self.path(n)) != self.loaded.get(n)]
+        return out + [n for n in created if n not in replace and _bytes(self.path(n)) is not None]
+
+    def write(self, names: list[str], deleted: list[str] = (), created: list[str] = (), replace=()) -> bool:
+        """Save the named sets (and remove or create files) as one undo step, only if none of them
+        changed on disk since the pane read them; otherwise refuse, re-read and say which."""
+        changed = self.stale([*names, *deleted], created, replace)
+        if changed:
+            self.status(f"not saved: {', '.join(changed)} changed outside the GUI; the library was re-read")
+            self.refresh(force=True)
+            return False
+        step = [(self.path(n), _bytes(self.path(n))) for n in {*names, *deleted, *created}]
+        for n in {*names, *created}:
             library.save(n, self.sets[n], force=True)
         for n in deleted:
             library.delete(n)
         self.record(step)
         self.refresh(force=True)
+        return True
 
-    def record(self, step: list[tuple[Path, str | None]]):
-        self.undo_stack.append([(p, before, _text(p)) for p, before in step])
+    def record(self, step: list[tuple[Path, bytes | None]]):
+        self.undo_stack.append([(p, before, _bytes(p)) for p, before in step])
 
     def undo(self):
         if not self.undo_stack:
             self.status("nothing to undo in the library")
             return
         step = self.undo_stack.pop()
-        changed = [p.stem for p, _, after in step if _text(p) != after]
+        changed = [p.stem for p, _, after in step if _bytes(p) != after]
         if changed:  # the CLI, an agent or a hand edited it since: restoring would lose that work
             self.status(f"not undone: {', '.join(changed)} changed outside the GUI since that edit")
             return
@@ -295,19 +334,22 @@ class LibraryTree(QTreeWidget):
             if before is None:
                 path.unlink(missing_ok=True)
             else:
-                path.write_text(before)
+                path.write_bytes(before)
         self.refresh(force=True)
         self.status("undid the last library edit")
 
     def new_set(self, name: str, node: Node) -> bool:
-        if library.exists(name) and (
-            QMessageBox.question(self, "Replace", f"A saved set named {name!r} exists. Replace it?")
-            != QMessageBox.StandardButton.Yes
-        ):
-            return False
+        replace = ()
+        if library.exists(name):
+            with self.hold():
+                answer = QMessageBox.question(
+                    self, "Replace", f"A saved set named {name!r} exists. Replace it?"
+                )
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+            replace = (name,)
         self.sets[name] = node
-        self.write([name], created=[name])
-        return True
+        return self.write([], created=[name], replace=replace)
 
     # ------------------------------------------------------------ dropping
     def target_at(self, item: QTreeWidgetItem | None, position) -> tuple[Node | None, str | None, int]:
@@ -365,9 +407,10 @@ class LibraryTree(QTreeWidget):
         if target is None:  # empty space: a new set
             node = copies[0] if len(copies) == 1 else _bundle(copies)
             default = node.title if isinstance(node, Group) and node.title else model.KINDS[type(node)]
-            name, ok = QInputDialog.getText(
-                self, "New set", f"Name for this {model.KINDS[type(node)]}", text=default
-            )
+            with self.hold():
+                name, ok = QInputDialog.getText(
+                    self, "New set", f"Name for this {model.KINDS[type(node)]}", text=default
+                )
             if ok and name:
                 self.new_set(name, node)
             return
@@ -402,8 +445,12 @@ class LibraryTree(QTreeWidget):
                 self.status(f"a set named {text!r} exists")
                 self.refresh(force=True)
                 return
-            old = library.library_dir() / f"{name}.json"
-            step = [(old, old.read_text()), (library.library_dir() / f"{text}.json", None)]
+            if self.stale([name]):
+                self.status(f"not renamed: {name} changed outside the GUI; the library was re-read")
+                self.refresh(force=True)
+                return
+            old = self.path(name)
+            step = [(old, _bytes(old)), (self.path(text), None)]
             library.rename(name, text)
             self.record(step)
             self.refresh(force=True)
@@ -437,12 +484,14 @@ class LibraryTree(QTreeWidget):
         self.opener(windows_of(node))
 
     def duplicate(self, name: str):
-        new, ok = QInputDialog.getText(self, "Duplicate", "Name for the copy", text=f"{name} copy")
+        with self.hold():
+            new, ok = QInputDialog.getText(self, "Duplicate", "Name for the copy", text=f"{name} copy")
         if ok and new:
             self.new_set(new, library.template(self.sets[name]))
 
     def recolour(self, item):
-        c, ok = QInputDialog.getItem(self, "Colour", "Group colour", model.GROUP_COLORS, 0, False)
+        with self.hold():
+            c, ok = QInputDialog.getItem(self, "Colour", "Group colour", model.GROUP_COLORS, 0, False)
         if ok:
             item.data(0, NODE).color = c
             self.write([item.data(0, SET)])
@@ -455,10 +504,9 @@ class LibraryTree(QTreeWidget):
         if not items:
             return
         what = ", ".join(sets) if sets else f"{len(inner)} item(s)"
-        if (
-            QMessageBox.question(self, "Delete", f"Delete {what} from the library?")
-            != QMessageBox.StandardButton.Yes
-        ):
+        with self.hold():
+            answer = QMessageBox.question(self, "Delete", f"Delete {what} from the library?")
+        if answer != QMessageBox.StandardButton.Yes:
             return
         for n, s in inner:
             remove(self.sets[s], n)
@@ -466,7 +514,9 @@ class LibraryTree(QTreeWidget):
 
     def new_from_urls(self):
         d = NewSetDialog(self)
-        if d.exec() != QDialog.DialogCode.Accepted:
+        with self.hold():
+            accepted = d.exec() == QDialog.DialogCode.Accepted
+        if not accepted:
             return
         node, name = d.node(), d.name.text().strip()
         if not name or node is None:
@@ -475,17 +525,10 @@ class LibraryTree(QTreeWidget):
         self.new_set(name, node)
 
 
-def _text(p: Path) -> str | None:
+def _bytes(p: Path) -> bytes | None:
     try:
-        return p.read_text()
+        return p.read_bytes()
     except FileNotFoundError:
-        return None
-
-
-def _load(name: str) -> Node | None:
-    try:
-        return library.load(name)
-    except (SystemExit, OSError, ValueError):
         return None
 
 

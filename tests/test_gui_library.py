@@ -271,3 +271,55 @@ def test_main_tree_selection_of_a_group_and_its_tab_copies_once(win, monkeypatch
     monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("docs", True))
     w.lib.copy_in(w.top_selected_nodes(), None, None, 0)
     assert [t.title for t in disk("docs").tabs] == ["B", "x"]  # the group, its tab not doubled
+
+
+def test_an_edit_never_overwrites_a_set_changed_outside_the_gui(win, monkeypatch):
+    w = win
+    library.save("work", _named().windows[0].items[1])
+    library.save("docs", _named().windows[1])
+    w.lib.refresh(force=True)
+    ci = find(w, "work", "CI")
+    target, tset, index = w.lib.target_at(rows(w)["docs"], ON)
+    g = _named().windows[0].items[1]
+    g.tabs.append(model.Tab("https://added-by-cli/"))
+    library.save("work", g, force=True)  # the CLI adds a tab; the GUI has not re-read yet
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    w.lib.move_within([(ci.data(0, NODE), "work")], target, tset, index)
+    assert "https://added-by-cli/" in [t.url for t in disk("work").tabs]  # kept
+    assert "changed outside the GUI" in shown[-1]
+    assert len(disk("docs").items[0].tabs) == 2  # the other set of the move was not written either
+    # after the re-read, the same edit goes through
+    ci = find(w, "work", "CI")
+    target, tset, index = w.lib.target_at(rows(w)["docs"], ON)
+    w.lib.move_within([(ci.data(0, NODE), "work")], target, tset, index)
+    assert [t.url for t in disk("work").tabs] == ["https://git.example/org/repo", "https://added-by-cli/"]
+
+
+def test_a_dialog_holds_the_pane_and_a_change_meanwhile_is_caught(win, monkeypatch):
+    w = win
+    library.save("docs", _named().windows[1])
+    w.lib.refresh(force=True)
+    item = find(w, "docs", "Docs")
+
+    def dialog(*a, **k):  # while the Colour dialog is open, the CLI rewrites the set and the GUI polls
+        library.save("docs", _named().windows[0], force=True)
+        w.poll()
+        return "red", True
+
+    monkeypatch.setattr(QInputDialog, "getItem", dialog)
+    w.lib.recolour(item)  # no "already deleted" error: the pane did not re-read during the dialog
+    assert isinstance(disk("docs").items[0], model.Tab)  # the outside change stands; not overwritten
+
+
+def test_an_unreadable_set_is_deletable_and_undo_restores_its_bytes(win):
+    w = win
+    raw = b"\xff\xfe not utf-8"
+    (library.library_dir() / "junk.json").write_bytes(raw)
+    w.lib.refresh(force=True)
+    assert rows(w)["junk"].text(1) == "(unreadable)"
+    rows(w)["junk"].setSelected(True)
+    w.lib.delete_selected()
+    assert not library.exists("junk")
+    w.lib.undo()
+    assert (library.library_dir() / "junk.json").read_bytes() == raw
