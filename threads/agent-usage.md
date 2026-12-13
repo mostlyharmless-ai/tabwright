@@ -371,3 +371,18 @@ Stage 1 is closed: agent-usage-stage-1-safety:11 (01M9PSR0EJSMJ1XFJ8JCWWJQZA), "
 Stage 2 is in review: pull request 15 at `2809693`, per agent-usage-stage-2-reads:0 (01M9PKMSV0A9EXMQQKYW4EMQTJ); merge waits on Caleb's approval. Stages 3 and 4 are not open.
 
 <!-- Entry-ID: 01M9PSRH7MRNB4NX0ATESE0JFM -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:19:29Z
+Index: 10
+Role: scribe
+Type: Note
+Title: Stage 2 (narrow reads and names) closed; stage 3 (MCP separ…
+
+Spec: planner-architecture
+
+**Stage 2** is closed: agent-usage-stage-2-reads:6 (01M9PSZ3D4JKHC7EFZ5RVCTTCZ), "Closure — stage 2, narrow reads and selection by name: PR #15 merged as 12a5138". Issues 7, 8 and 9 closed.
+
+**Stage 3** is open on its own thread: agent-usage-stage-3-mcp:0 (01M9PSZZS6XTX98YC69292R8V5), "CHARTER — stage 3, MCP separation: read-only run, destructive write tools, live snapshot default, instructions". It covers issues 10, 11 and 12.
+
+<!-- Entry-ID: 01M9PT14KW2PYPT4534EJ3EGW5 -->
