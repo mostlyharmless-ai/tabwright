@@ -39,3 +39,23 @@ Plan library:0; ratification library:1; issues 24 (new-set) and 25 (open). Prede
 3. Merged on Caleb's approval of that merge, after stage A.
 
 <!-- Entry-ID: 01M9Q32A6GCBC972CN4ENR7QMR -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T07:05:31Z
+Index: 1
+Role: implementer
+Type: Note
+Title: DEVIATIONS — stage B command line: three additions, one rea…
+
+Spec: implementer-code
+
+Charter: library-stage-b-deploy:0 (01M9Q32A6GCBC972CN4ENR7QMR).
+
+1. **Addition: `new-set --color` and `--collapsed`.** The ratified text gives the CLI `--group TITLE | --window`, and gives colour only to the GUI form. Both forms now make the same kinds of set.
+2. **Addition: `open --dry-run`,** for the dry-run-then-apply habit in Caleb's guidance. It reports what would open and that nothing closes, and writes nothing.
+3. **Addition: `open` reports groups created and kept,** from the companion's reconcile counts.
+4. **Reading:** "opens sets as a new window (or one window each)" is implemented with `compose`'s existing rules, now shared in `windows_from_sets`: groups and tabs collect into one new window, while a window set or a session set keeps its own windows. So `open` of a group set and a window set opens two windows. That is what `compose` has always done.
+
+No narrowing. Issues 24 and 25 stay open until their GUI parts land.
+
+<!-- Entry-ID: 01M9Q3H4XET5QCX2MWBAFJ3BH7 -->
