@@ -1,12 +1,12 @@
 """The GUI's library pane: every named set as a tree (set > windows > groups > tabs), edited in
 place. Drag within the pane moves; drag from the main tree copies in; drag into the main tree
-copies out. Every edit writes the affected set files at once, and Ctrl+Z undoes the last one."""
+copies out. The pane is a view: its rows hold addresses (set name and position), and every edit
+is applied by library.edit to a fresh read under the library lock, so nothing the CLI or an agent
+wrote meanwhile is overwritten. Ctrl+Z undoes the last edit, under the same lock."""
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable
-from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
@@ -85,6 +85,32 @@ def windows_of(node: Node) -> list[Window]:
     return [node] if isinstance(node, Window) else [Window(items=[node])]
 
 
+def kids(node: Node) -> list:
+    if isinstance(node, Session):
+        return node.windows
+    if isinstance(node, Window):
+        return node.items
+    return node.tabs if isinstance(node, Group) else []
+
+
+def resolve(sets: dict, address: tuple, shown: Node | None) -> Node:
+    """The node at ``address`` (set name, then child indexes) in freshly read ``sets``, refused
+    unless it is what the pane showed there: an index can point at something else once the set
+    changed elsewhere, and acting on that would edit the wrong item."""
+    name, *path = address
+    node = sets.get(name)
+    if node is library.UNREADABLE:
+        raise library.Refused(f"{name} is unreadable")
+    try:
+        for i in path:
+            node = kids(node)[i]
+    except (IndexError, TypeError):
+        node = None
+    if node is None or (shown is not None and node != shown):
+        raise library.Refused(f"{name} changed since it was shown; the library was re-read")
+    return node
+
+
 def remove(root: Node, node: Node) -> None:
     """Remove ``node`` by identity: two identical tabs are equal, and list.remove would take the first."""
     c = container_in(root, node)
@@ -146,12 +172,9 @@ class LibraryTree(QTreeWidget):
         self.status = status
         self.main_tree_nodes = main_tree_nodes  # the main tree's selected nodes, for drops from it
         self.opener = opener  # opens a list of windows in the running browser
-        self.sets: dict[str, Node | None] = {}
-        self.loaded: dict[str, bytes] = {}  # each file exactly as last read: an edit needs it unchanged
-        self.busy = 0  # while a dialog or an edit of ours is open, the pane does not re-read
+        self.sets: dict[str, Node | None] = {}  # what is shown: for display and for checking addresses
         self.sig = None
-        # one step per edit: (file, its bytes before, its bytes as the edit left it); None = no file
-        self.undo_stack: list[list[tuple[Path, bytes | None, bytes | None]]] = []
+        self.undo_stack: list[library.Step] = []
         self.building = False
         self.setHeaderLabels(["Library", ""])
         self.setColumnWidth(0, 260)
@@ -186,41 +209,31 @@ class LibraryTree(QTreeWidget):
             item = item.parent()
         return (item.data(0, SET), *reversed(path))
 
-    @contextlib.contextmanager
-    def hold(self):
-        """No re-read while a dialog of ours is open: it would delete the rows the dialog acts on.
-        A change made meanwhile is caught when the edit writes (see ``write``)."""
-        self.busy += 1
-        try:
-            yield
-        finally:
-            self.busy -= 1
-
     def refresh(self, force: bool = False):
         S = QAbstractItemView.State
-        if not force and (self.busy or self.state() in (S.EditingState, S.DraggingState)):
-            return  # mid-dialog, mid-rename or mid-drag: re-reading would delete the rows in use
+        if not force and self.state() in (S.EditingState, S.DraggingState):
+            return  # mid-rename or mid-drag: re-reading would delete the editor's or the drag's rows
         sig = library.signature()
         if sig == self.sig and not force:
             return
-        names, sets, loaded = [], {}, {}  # read fully, from the same bytes, before touching the pane
+        names, sets = [], {}  # read fully before touching the pane
         for p in sorted(library.library_dir().glob("*.json")):
             try:
-                data = _bytes(p)
+                data = p.read_bytes()
+            except FileNotFoundError:  # removed mid-scan
+                continue
             except OSError:  # no permission, or the like: listed, not fatal to the rest
                 data = b""
-            if data is None:
-                continue
             try:
                 node = library.template(model.loads(data.decode()))
                 kind = model.KINDS[type(node)]
             except (ValueError, TypeError):  # bad JSON, bad shape, a newer version, not UTF-8, unreadable
                 node, kind = None, "unreadable"
             names.append((p.stem, kind))
-            sets[p.stem], loaded[p.stem] = node, data
+            sets[p.stem] = node
         expanded = {self.key(it) for it in self.items() if it.isExpanded()}
         selected = {self.key(it) for it in self.selectedItems()}
-        self.sig, self.sets, self.loaded = sig, sets, loaded
+        self.sig, self.sets = sig, sets
         self.building = True
         self.clear()
         for name, kind in names:
@@ -311,192 +324,183 @@ class LibraryTree(QTreeWidget):
                 stack.append(it.child(i))
                 yield it.child(i)
 
+    def shown(self, address: tuple) -> Node | None:
+        node = self.sets.get(address[0])
+        for i in address[1:]:
+            node = kids(node)[i]
+        return node
+
     # ------------------------------------------------------------ writing
-    def path(self, name: str) -> Path:
-        return library.library_dir() / f"{name}.json"
-
-    def stale(self, names, created=(), replace=()) -> list[str]:
-        """Sets changed on disk since the pane read them (or created meanwhile): writing them would
-        overwrite work done elsewhere. ``replace`` names were confirmed for replacing."""
-        out = [n for n in names if n not in replace and _bytes(self.path(n)) != self.loaded.get(n)]
-        return out + [n for n in created if n not in replace and _bytes(self.path(n)) is not None]
-
-    def write(self, names: list[str], deleted: list[str] = (), created: list[str] = (), replace=()) -> bool:
-        """Save the named sets (and remove or create files) as one undo step, only if none of them
-        changed on disk since the pane read them; otherwise refuse, re-read and say which."""
+    def do(self, names: list[str], change, done: str = "") -> bool:
+        """Apply ``change`` through library.edit (fresh read, under the lock), record the step for
+        undo, say what happened, and re-read the pane."""
         try:
-            return self._write(names, deleted, created, replace)
-        except OSError as e:  # unreadable or unwritable: nothing is left changed (see _write)
-            self.status(f"not changed: {Path(e.filename or '').name}: {e.strerror}")
-            self.refresh(force=True)
-            return False
-        except SystemExit as e:
+            step = library.edit(sorted(set(names)), change)
+        except library.Refused as e:
             self.status(f"not changed: {e}")
-            self.refresh(force=True)
-            return False
-
-    def _write(self, names, deleted, created, replace) -> bool:
-        changed = self.stale([*names, *deleted], created, replace)
-        if changed:
-            self.status(f"not saved: {', '.join(changed)} changed outside the GUI; the library was re-read")
-            self.refresh(force=True)
-            return False
-        step = [(self.path(n), _bytes(self.path(n))) for n in {*names, *deleted, *created}]
-        changes = {
-            self.path(n): model.dumps(library.template(self.sets[n])).encode() for n in {*names, *created}
-        }
-        changes.update({self.path(n): None for n in deleted})
-        library.write_files(changes)  # all staged first: a failure leaves every set as it was
-        self.record(step)
+            step = None
+        except library.Partial as e:  # written destination-first: an item may now be in both sets
+            self.undo_stack.append(e.step)
+            self.status(f"only partly written ({e}); an item may now be in two sets. Ctrl+Z undoes it")
+            step = None
+        except OSError as e:
+            self.status(f"not changed: {e.strerror or e}")
+            step = None
+        else:
+            if step:
+                self.undo_stack.append(step)
+            if done:
+                self.status(done)
         self.refresh(force=True)
-        return True
-
-    def record(self, step: list[tuple[Path, bytes | None]]):
-        self.undo_stack.append([(p, before, _bytes(p)) for p, before in step])
+        return bool(step)
 
     def undo(self):
         if not self.undo_stack:
             self.status("nothing to undo in the library")
             return
-        step = self.undo_stack[-1]
         try:
-            changed = [p.stem for p, _, after in step if _bytes(p) != after]
-            if changed:  # the CLI, an agent or a hand edited it since: restoring would lose that work
-                self.status(f"not undone: {', '.join(changed)} changed outside the GUI since that edit")
-                return
-            _put([(p, before) for p, before, _ in step])  # all files, or none
-        except OSError as e:
-            self.status(f"not undone: {Path(e.filename or '').name}: {e.strerror}; try again later")
-            self.refresh(force=True)
+            library.restore(self.undo_stack[-1])
+        except library.Refused as e:
+            self.status(f"not undone: {e}")
             return
+        except OSError as e:
+            self.status(f"not undone: {e.strerror or e}; try again later")
+            return
+        finally:
+            self.refresh(force=True)
         self.undo_stack.pop()
-        self.refresh(force=True)
         self.status("undid the last library edit")
 
     def new_set(self, name: str, node: Node) -> bool:
-        replace = ()
+        replace = False
         if library.exists(name):
-            with self.hold():
-                answer = QMessageBox.question(
-                    self, "Replace", f"A saved set named {name!r} exists. Replace it?"
-                )
+            answer = QMessageBox.question(self, "Replace", f"A saved set named {name!r} exists. Replace it?")
             if answer != QMessageBox.StandardButton.Yes:
                 return False
-            replace = (name,)
-        self.sets[name] = node
-        return self.write([], created=[name], replace=replace)
+            replace = True
+
+        def change(sets):
+            if sets[name] is not None and not replace:
+                raise library.Refused(f"a set named {name!r} appeared meanwhile")
+            return [(name, node)]
+
+        return self.do([name], change, f"saved {name}")
 
     # ------------------------------------------------------------ dropping
-    def target_at(self, item: QTreeWidgetItem | None, position) -> tuple[Node | None, str | None, int]:
-        """(target node, its set, index) for a drop on ``item`` at indicator ``position``."""
+    def target_at(self, item: QTreeWidgetItem | None, position) -> tuple[tuple | None, int]:
+        """(address of the drop target, index inside it) for a drop on ``item`` at ``position``."""
         D = QAbstractItemView.DropIndicatorPosition
         if item is None:
-            return None, None, 0
+            return None, 0
         if position == D.OnItem or item.parent() is None:
-            node = item.data(0, NODE)
-            kids = (
-                node.windows if isinstance(node, Session) else node.items if isinstance(node, Window) else []
-            )
-            return node, item.data(0, SET), len(node.tabs if isinstance(node, Group) else kids)
-        parent = item.parent()
-        return parent.data(0, NODE), item.data(0, SET), parent.indexOfChild(item) + (position == D.BelowItem)
+            address = self.key(item)
+            return address, len(kids(self.shown(address)))
+        address = self.key(item.parent())
+        return address, item.parent().indexOfChild(item) + (position == D.BelowItem)
 
     def dropEvent(self, event):
         item = self.itemAt(event.position().toPoint())
-        target, tset, index = self.target_at(item, self.dropIndicatorPosition())
+        target, index = self.target_at(item, self.dropIndicatorPosition())
         event.ignore()  # the files are the model: nothing is moved by Qt itself
         if event.source() is None:  # from another application
             return
         if event.source() is self:
-            moving = [(it.data(0, NODE), it.data(0, SET)) for it in self.top_selected() if it.parent()]
-            self.move_within(moving, target, tset, index)
+            self.move_within([self.key(it) for it in self.top_selected() if it.parent()], target, index)
         else:
-            self.copy_in(self.main_tree_nodes(), target, tset, index)
+            self.copy_in(self.main_tree_nodes(), target, index)
 
-    def move_within(self, moving: list[tuple[Node, str]], target: Node | None, tset: str | None, index: int):
-        if target is None or not moving:
+    def move_within(self, sources: list[tuple], target: tuple | None, index: int):
+        if target is None or not sources:
             self.status("drop onto a set, a window or a group")
             return
-        touched, done = {tset}, 0
-        for node, sname in moving:
-            dest = dest_list(node, target)
-            if dest is None or node is target:
-                continue
-            src = container_in(self.sets[sname], node)
-            if src is dest and next(i for i, k in enumerate(src) if k is node) < index:
-                index -= 1
-            remove(self.sets[sname], node)
-            dest.insert(max(0, min(index, len(dest))), node)
-            index += 1
-            done += 1
-            touched.add(sname)
-        if done:
-            self.write(sorted(touched))
-        else:
-            self.status(f"cannot put a {', '.join(model.KINDS[type(n)] for n, _ in moving)} there")
+        shown = {a: self.shown(a) for a in [*sources, target]}
 
-    def copy_in(self, nodes: list[Node], target: Node | None, tset: str | None, index: int):
+        def change(sets):
+            dest_node = resolve(sets, target, shown[target])
+            nodes = [(a[0], resolve(sets, a, shown[a])) for a in sources]
+            i, moved = index, 0
+            for sname, node in nodes:
+                dest = dest_list(node, dest_node)
+                if dest is None or node is dest_node:
+                    continue
+                src = container_in(sets[sname], node)
+                if src is dest and next(j for j, k in enumerate(src) if k is node) < i:
+                    i -= 1
+                remove(sets[sname], node)
+                dest.insert(max(0, min(i, len(dest))), node)
+                i, moved = i + 1, moved + 1
+            if not moved:
+                raise library.Refused("that cannot go there")
+            touched = {a[0] for a in sources} | {target[0]}
+            # the destination first: if the second write fails the item is in both sets, not neither
+            return [(n, sets[n]) for n in [target[0], *sorted(touched - {target[0]})]]
+
+        self.do([a[0] for a in sources] + [target[0]], change)
+
+    def copy_in(self, nodes: list[Node], target: tuple | None, index: int):
         if not nodes:
             return
         copies = [library.template(n) for n in nodes]
         if target is None:  # empty space: a new set
             node = copies[0] if len(copies) == 1 else _bundle(copies)
             default = node.title if isinstance(node, Group) and node.title else model.KINDS[type(node)]
-            with self.hold():
-                name, ok = QInputDialog.getText(
-                    self, "New set", f"Name for this {model.KINDS[type(node)]}", text=default
-                )
+            name, ok = QInputDialog.getText(
+                self, "New set", f"Name for this {model.KINDS[type(node)]}", text=default
+            )
             if ok and name:
                 self.new_set(name, node)
             return
-        done = 0
-        for c in copies:
-            dest = dest_list(c, target)
-            if dest is not None:
-                dest.insert(max(0, min(index, len(dest))), c)
-                index += 1
-                done += 1
-        if done:
-            self.write([tset])
-        else:
-            self.status(f"cannot put a {', '.join(model.KINDS[type(c)] for c in copies)} there")
+        shown = self.shown(target)
+
+        def change(sets):
+            dest_node, i, done = resolve(sets, target, shown), index, 0
+            for c in copies:
+                dest = dest_list(c, dest_node)
+                if dest is not None:
+                    dest.insert(max(0, min(i, len(dest))), c)
+                    i, done = i + 1, done + 1
+            if not done:
+                raise library.Refused("that cannot go there")
+            return [(target[0], sets[target[0]])]
+
+        self.do([target[0]], change)
 
     def selected_copies(self) -> list[Node]:
-        """Template copies of what is selected here, for a drop into the main tree."""
-        return [
-            library.template(it.data(0, NODE)) for it in self.top_selected() if it.data(0, NODE) is not None
-        ]
+        """Template copies of what is selected here, read fresh, for a drop into the main tree."""
+        out = []
+        for it in self.top_selected():
+            address = self.key(it)
+            try:
+                sets = {address[0]: library.load(address[0])}
+                out.append(library.template(resolve(sets, address, self.shown(address))))
+            except (SystemExit, OSError, ValueError, library.Refused) as e:
+                self.status(f"not copied: {e}")
+        return out
 
     # ------------------------------------------------------------ in place
     def renamed(self, item: QTreeWidgetItem, column: int):
         if self.building or column != 0:
             return
-        name, text = item.data(0, SET), item.text(0).strip()
+        address, text = self.key(item), item.text(0).strip()
+        name = address[0]
         if item.parent() is None:  # a set's name
             if not text or text == name:
                 self.refresh(force=True)
                 return
-            if library.exists(text):
-                self.status(f"a set named {text!r} exists")
-                self.refresh(force=True)
-                return
-            old = self.path(name)
             try:
-                if self.stale([name]):
-                    self.status(f"not renamed: {name} changed outside the GUI; the library was re-read")
-                    self.refresh(force=True)
-                    return
-                step = [(old, _bytes(old)), (self.path(text), None)]
-                library.rename(name, text)
-            except (OSError, SystemExit) as e:  # unreadable, or the rename failed: nothing changed
+                self.undo_stack.append(library.rename(name, text))
+            except (SystemExit, OSError) as e:
                 self.status(f"not renamed: {getattr(e, 'strerror', None) or e}")
-                self.refresh(force=True)
-                return
-            self.record(step)
             self.refresh(force=True)
-        elif isinstance(item.data(0, NODE), Group):
-            item.data(0, NODE).title = text
-            self.write([name])
+        elif isinstance(self.shown(address), Group):
+            shown = self.shown(address)
+
+            def change(sets):
+                g = resolve(sets, address, shown)
+                g.title = text
+                return [(name, sets[name])]
+
+            self.do([name], change)
 
     # ------------------------------------------------------------ right-click
     def menu(self, pos):
@@ -504,81 +508,90 @@ class LibraryTree(QTreeWidget):
         m = QMenu(self)
         m.setToolTipsVisible(True)
         node = item.data(0, NODE) if item else None
+        address = self.key(item) if item else None
         if node is not None:
-            m.addAction("Open in browser", lambda: self.open_in_browser(node)).setToolTip(
+            m.addAction("Open in browser", lambda: self.open_in_browser(address)).setToolTip(
                 "Open this as a new window in the running browser; nothing else changes."
             )
             if item.parent() is None:
-                m.addAction("Duplicate…", lambda: self.duplicate(item.data(0, SET)))
+                m.addAction("Duplicate…", lambda: self.duplicate(address[0]))
             if isinstance(node, Group):
-                m.addAction("Colour…", lambda: self.recolour(item))
+                m.addAction("Colour…", lambda: self.recolour(address))
             if isinstance(node, Group) or item.parent() is None:
                 m.addAction("Rename", lambda: self.editItem(item, 0))
             m.addAction("Delete", self.delete_selected)
             m.addSeparator()
         m.addAction("New set from URLs…", self.new_from_urls)
         m.addAction("Undo last library edit", self.undo).setEnabled(bool(self.undo_stack))
-        with self.hold():  # the chosen action runs inside exec; its row must survive a poll
-            self.show_menu(m, pos)
+        self.show_menu(m, pos)
 
     def show_menu(self, m: QMenu, pos):
         m.exec(self.viewport().mapToGlobal(pos))
 
-    def open_in_browser(self, node: Node):
+    def open_in_browser(self, address: tuple):
+        try:
+            sets = {address[0]: library.load(address[0])}
+            node = resolve(sets, address, self.shown(address))
+        except (SystemExit, OSError, ValueError, library.Refused) as e:
+            self.status(f"not opened: {e}")
+            return
         self.opener(windows_of(node))
 
     def duplicate(self, name: str):
-        with self.hold():
-            new, ok = QInputDialog.getText(self, "Duplicate", "Name for the copy", text=f"{name} copy")
-        if ok and new:
-            self.new_set(new, library.template(self.sets[name]))
+        new, ok = QInputDialog.getText(self, "Duplicate", "Name for the copy", text=f"{name} copy")
+        if not (ok and new):
+            return
+        shown = self.shown((name,))
 
-    def recolour(self, item):
-        with self.hold():
-            c, ok = QInputDialog.getItem(self, "Colour", "Group colour", model.GROUP_COLORS, 0, False)
-        if ok:
-            item.data(0, NODE).color = c
-            self.write([item.data(0, SET)])
+        def change(sets):
+            if sets[new] is not None:
+                raise library.Refused(f"a set named {new!r} exists")
+            return [(new, resolve(sets, (name,), shown))]
+
+        self.do([name, new], change, f"saved {new}")
+
+    def recolour(self, address: tuple):
+        c, ok = QInputDialog.getItem(self, "Colour", "Group colour", model.GROUP_COLORS, 0, False)
+        if not ok:
+            return
+        shown = self.shown(address)
+
+        def change(sets):
+            resolve(sets, address, shown).color = c
+            return [(address[0], sets[address[0]])]
+
+        self.do([address[0]], change)
 
     def delete_selected(self):
         items = self.top_selected()
-        sets = [it.data(0, SET) for it in items if it.parent() is None]
-        inner = [(it.data(0, NODE), it.data(0, SET)) for it in items if it.parent() is not None]
-        inner = [(n, s) for n, s in inner if s not in sets]
         if not items:
             return
-        what = ", ".join(sets) if sets else f"{len(inner)} item(s)"
-        with self.hold():
-            answer = QMessageBox.question(self, "Delete", f"Delete {what} from the library?")
+        whole = [self.key(it)[0] for it in items if it.parent() is None]
+        inner = [self.key(it) for it in items if it.parent() is not None and self.key(it)[0] not in whole]
+        what = ", ".join(whole) if whole else f"{len(inner)} item(s)"
+        answer = QMessageBox.question(self, "Delete", f"Delete {what} from the library?")
         if answer != QMessageBox.StandardButton.Yes:
             return
-        for n, s in inner:
-            remove(self.sets[s], n)
-        self.write(sorted({s for _, s in inner}), deleted=sets)
+        shown = {a: self.shown(a) for a in inner}
+
+        def change(sets):
+            for a in inner:  # resolve every address before removing any: indexes shift on removal
+                shown[a] = resolve(sets, a, shown[a])
+            for a in inner:
+                remove(sets[a[0]], shown[a])
+            return [(n, sets[n]) for n in sorted({a[0] for a in inner})] + [(n, None) for n in whole]
+
+        self.do([a[0] for a in inner] + whole, change)
 
     def new_from_urls(self):
         d = NewSetDialog(self)
-        with self.hold():
-            accepted = d.exec() == QDialog.DialogCode.Accepted
-        if not accepted:
+        if d.exec() != QDialog.DialogCode.Accepted:
             return
         node, name = d.node(), d.name.text().strip()
         if not name or node is None:
             self.status("a new set needs a name and at least one URL")
             return
         self.new_set(name, node)
-
-
-def _put(files: list[tuple[Path, bytes | None]]) -> None:
-    """Give each file the given bytes (None removes it), staged first: see library.write_files."""
-    library.write_files(dict(files))
-
-
-def _bytes(p: Path) -> bytes | None:
-    try:
-        return p.read_bytes()
-    except FileNotFoundError:
-        return None
 
 
 def _bundle(nodes: list[Node]) -> Node:

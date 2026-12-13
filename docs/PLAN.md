@@ -154,19 +154,18 @@ of tabs whose URL exists nowhere else).
    `new-set` makes a group or window set from URLs.
 
 13. **Library tree** (2026-12-13, library stage C): `gui_library.LibraryTree` replaces the
-   list. The set files are the model: a drop or rename edits the loaded set, writes it
-   with `library.save(force=True)`, and records the files' previous contents as one undo
-   step; Qt never moves items itself (every drop is ignored and the pane re-read). Nesting
-   rules are `dest_list`: tabs into groups or windows, groups into windows, windows into
-   sessions. "Open in browser" and "Deploy window" use the companion's `open` request; an
-   older companion gets a message to reload, not a fallback. Tests drive the drop handlers
-   directly, since synthesized drag events are not reliable offscreen; a real drag by
-   hand is part of the stage's closure. Review drove two class-level rules: the pane
-   writes a file only if its bytes are what it last read (an outside change refuses the
-   edit and re-reads), with multi-file edits and undo all-or-nothing; and `from_dict`
-   checks each field's type (`model.FIELD_TYPES`), so a malformed file is unreadable, not
-   a crash. A fixed-seed fuzz test corrupts sets and requires the listing and the pane
-   never to raise.
+   list. The pane is a view: rows hold addresses (set name and child indexes) and the node
+   shown there; an edit is a change applied by `library.edit` to a fresh read, and an
+   address that no longer leads to what was shown is refused. `library.edit` takes the one
+   library-wide lock (`flock` on `.lock` in the folder), reads the named sets, applies the
+   change and writes each set atomically (staged beside it, then renamed), in the order the
+   change gives; a cross-set move writes the destination first. `save`, `rename` and
+   `delete` take the same lock; readers take none. Undo restores a step's bytes, in reverse
+   order, only if every file still has what the step wrote. This design was ratified after
+   fourteen review rounds kept finding gaps in a cache-and-patch approach (library:7).
+   `from_dict` checks each field's type (`model.FIELD_TYPES`); a fixed-seed fuzz test
+   requires the listing and the pane never to raise on corrupted sets. Tests drive the drop
+   handlers directly; a real drag by hand is part of the stage's closure.
 
 ## Open verifications
 

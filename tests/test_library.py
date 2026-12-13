@@ -44,22 +44,35 @@ def test_sets_are_templates_on_save_and_load(lib):
     assert [t.url for t in library.load("old").tabs()] == [t.url for t in _named().tabs()]
 
 
-def test_save_is_exclusive_for_a_new_name(lib, monkeypatch):
-    # another process creates the file between our staging and our link: we must not overwrite it
-    import os
-    import pathlib
+def test_save_of_a_new_name_under_contention_is_exclusive(lib):
+    # another writer holds the lock and creates the name meanwhile: our save must refuse, not replace
+    import threading
 
-    real_link = os.link
+    inside, release = threading.Event(), threading.Event()
 
-    def racing_link(src, dst):
-        pathlib.Path(dst).write_text("theirs")
-        return real_link(src, dst)
+    def theirs(sets):
+        inside.set()
+        release.wait(5)
+        return [("race", _named().windows[1])]
 
-    monkeypatch.setattr("tabwright.library.os.link", racing_link)
-    with pytest.raises(SystemExit):
-        library.save("race", _named())
-    assert (lib / "race.json").read_text() == "theirs"
-    assert [p.name for p in lib.iterdir()] == ["race.json"]  # the staged file is gone
+    t = threading.Thread(target=lambda: library.edit(["race"], theirs))
+    t.start()
+    assert inside.wait(5)
+    result = []
+    s = threading.Thread(target=lambda: result.append(_try(lambda: library.save("race", _named()))))
+    s.start()
+    release.set()
+    t.join(5)
+    s.join(5)
+    assert result == ["refused"] and isinstance(library.load("race"), model.Window)
+
+
+def _try(fn):
+    try:
+        fn()
+    except SystemExit:
+        return "refused"
+    return "saved"
 
 
 def test_a_save_cut_short_leaves_the_old_set_whole(lib, monkeypatch):
@@ -74,7 +87,8 @@ def test_a_save_cut_short_leaves_the_old_set_whole(lib, monkeypatch):
     monkeypatch.setattr(type(lib), "write_bytes", disk_full)
     with pytest.raises(OSError):
         library.save("big", _named().windows[1], force=True)
-    assert (lib / "big.json").read_bytes() == before and [p.name for p in lib.iterdir()] == ["big.json"]
+    assert (lib / "big.json").read_bytes() == before and [p.name for p in lib.glob("*.json")] == ["big.json"]
+    assert not list(lib.glob(".*.tmp"))  # no staged file left
 
 
 def test_a_set_vanishing_mid_scan_is_skipped(lib, monkeypatch):
