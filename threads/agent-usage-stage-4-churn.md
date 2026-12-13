@@ -43,3 +43,22 @@ From agent-usage:3 (01M9PF2K6XT0J8Y1H803CAPMWN), "Plan as it stands after the de
 3. A recommendation on whether a minimal-change reconcile is worth a ratification of its own. No code change in this stage.
 
 <!-- Entry-ID: 01M9PTNFSPNJEYS77NK92G7S73 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:30:53Z
+Index: 1
+Role: scribe
+Type: Note
+Title: Conformance ledger seed and orientation at opening
+
+Spec: planner-architecture
+
+**Ledger.** Entries below this one whose titles begin "CONFORMANCE —" form this stage's conformance ledger. This stage changes no code, so it is expected to hold one entry: the findings, against the charter's criteria.
+
+**Orientation.**
+- Ratified: agent-usage-stage-4-churn:0 (01M9PTNFSPNJEYS77NK92G7S73), "CHARTER — stage 4".
+- Landed: stages 1 and 2 (`8ef2fa7`, `12a5138`).
+- In flight: stage 3, pull request 16 at `4e731ea`, waiting on Caleb's merge approval; this stage's scratch-profile experiment.
+- Reserved: nothing.
+
+<!-- Entry-ID: 01M9PTP0T9F7TJQRZWWKVW2AY3 -->
