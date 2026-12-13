@@ -1,0 +1,11 @@
+{
+  "id": "thread:agent-usage-schema-version",
+  "type": "thread",
+  "topic": "agent-usage-schema-version",
+  "title": "agent-usage-schema-version",
+  "status": "OPEN",
+  "ball": "Claude Code (calebjacksonhoward)",
+  "created": "2026-12-13T06:14:29Z",
+  "last_updated": "2026-12-13T06:14:29Z",
+  "entry_count": 1
+}
