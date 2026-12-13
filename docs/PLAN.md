@@ -97,6 +97,13 @@ of tabs whose URL exists nowhere else).
    `list --json` without a path is byte-identical (tested). Against a live session of about
    600 tabs: one group by title is under 1 KB where the full listing is 75 KB.
 
+7. **MCP separation** (2026-12-12): `run` parses its arguments with the CLI's own parser
+   and serves an allowlist of reads (a command it does not know is refused); `apply` runs the
+   rest; `push` and `apply` carry the destructive annotation, `run` and `snapshot` the
+   read-only one; `snapshot` prefers the live bridge and records `extra.source`; the
+   instruction string names the schema resource, the dry-run habit and the close guard.
+   The CLI itself is unchanged.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default

@@ -183,9 +183,20 @@ so one `live install` per browser covers every profile and data dir.
 `tabwright schema` prints the model's JSON Schema and the command contract. Every command
 is non-interactive: stdout is data, stderr is commentary, exit 0 ok, 1 refused or failed
 with the reason on stderr, 2 usage. With the `agent` extra, `tabwright mcp` serves the
-same contract over the Model Context Protocol on stdio: tools `run` (any CLI argument
-list, returns code/stdout/stderr), `snapshot` (model JSON, live or from file) and `push`
-(model JSON into the running or stopped browser), plus the `tabwright://schema` resource.
+same contract over the Model Context Protocol on stdio, split by what a call can do:
+
+| Tool | Does | Annotation |
+|---|---|---|
+| `run` | any read-only command: listings, `find`, reports, transforms shown but not written | read-only |
+| `snapshot` | the session as model JSON, live when the companion is connected (`extra.source` says which) | read-only |
+| `push` | writes a model-JSON session into the running or stopped browser; `dry_run`, `replace` | destructive |
+| `apply` | any command that changes something: a write sink, stop/start, the library, an extension, `check-urls` | destructive |
+
+`run` refuses, with code 1, anything in the last row and tells the caller to use `apply`.
+The destructive annotation lets a client ask its human before the call. `gui` and `mcp`
+are refused by both, since they would block the server. The `tabwright://schema` resource
+holds the model and the command contract, and the server's instructions tell an agent to
+read it, to dry-run before applying, and what the close guard refuses.
 
 ```json
 {"mcpServers": {"tabwright": {"command": "tabwright", "args": ["mcp"]}}}
