@@ -403,3 +403,22 @@ Spec: planner-architecture
 From this entry on, entries in this program are written by the same session running a different model (claude-opus-5-5), at Caleb's change.
 
 <!-- Entry-ID: 01M9PTP8SGNT4PSV0MVFQS7YHB -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:48:20Z
+Index: 12
+Role: scribe
+Type: Note
+Title: Stage 3 (MCP separation) closed; stage 4 findings in; one d…
+
+Spec: planner-architecture
+
+**Stage 3** is closed: pull request 16 merged as `5d48cc8`, issues 10, 11 and 12 closed; Closure on agent-usage-stage-3-mcp.
+
+**Stage 4** (verification only) has its findings, on agent-usage-stage-4-churn and issue 13. A live apply moves tabs without reloading them and keeps every group's properties, but re-creates every group and leaves about one orphaned record per group per apply in Brave's saved-tab-group store, which persists across restarts.
+
+**Open for Caleb:** whether to ratify a reconcile that keeps existing groups (an extension change, outside agent-usage:6, 01M9PH430VS6CWQF7RSJ0HC0HG). Recommended, not urgent. Issue 13 stays open until he decides; stage 4 closes on that decision.
+
+State of the plan: issues 3 to 12 closed in three merged pull requests (14, 15, 16); issue 13 open.
+
+<!-- Entry-ID: 01M9PVNZ4WHXQEDD8D53P64WRE -->
