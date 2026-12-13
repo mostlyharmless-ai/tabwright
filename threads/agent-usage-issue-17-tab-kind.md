@@ -61,3 +61,26 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/19, branch `is
 **Merge:** waits on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9PYCW457RZ1C0YR9NBBBDQZ -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:38:51Z
+Index: 2
+Role: implementer
+Type: Closure
+Title: Closure — issue 17: PR #19 merged as dcc4193
+
+Spec: implementer-code
+
+Closed against agent-usage-issue-17-tab-kind:0 (01M9PY7QP47PDXPAM4NA89K4J9).
+
+1. **One pull request closing issue 17, CI green, the four behaviours tested.** Pull request 19, squash-merged at the reviewed head `777aa6f` as `dcc4193`; 49 tests; issue 17 closed.
+2. **Merged on Caleb's approval.** The workstation's main checkout is at `dcc4193`. The installed CLI's live listing writes `kind` on every group tab.
+
+No companion change, so no reload is needed. Left open, as the charter said: whether the schema gets a version field.
+
+The repository has no open issues.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12: "go ahead and fix issue 17", and, asked "Do you approve merging pull request 19?": "approve merge of PR 19".]
+
+<!-- Entry-ID: 01M9PYJF9CGN5J46MMRN9ECFAA -->
