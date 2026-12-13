@@ -8,6 +8,7 @@ browser-specific facts that adapters round-trip and the model ignores.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -99,8 +100,31 @@ def loads(text: str) -> Node:
     return from_dict(json.loads(text))
 
 
-def find(session: Session, path: str) -> Node:
-    """Resolve ``w0``, ``w0/g2`` (second-level item index), ``w0/g2/t1`` or ``w0/t3`` (flat tab index)."""
+def walk(session: Session):
+    """Every window, group and tab with its canonical path, in tab-strip order."""
+    for wi, w in enumerate(session.windows):
+        yield f"w{wi}", w
+        flat = 0
+        for ii, it in enumerate(w.items):
+            if isinstance(it, Group):
+                yield f"w{wi}/g{ii}", it
+                for ti, t in enumerate(it.tabs):
+                    yield f"w{wi}/g{ii}/t{ti}", t
+                flat += len(it.tabs)
+            else:
+                yield f"w{wi}/t{flat}", it
+                flat += 1
+
+
+def describe(path: str, node: Node) -> str:
+    if isinstance(node, Group):
+        return f"{path} [{node.title}] ({len(node.tabs)} tabs)"
+    if isinstance(node, Tab):
+        return f"{path} {node.title[:60]} | {node.url[:90]}"
+    return path
+
+
+def _index(session: Session, path: str) -> Node:
     try:
         parts = path.split("/")
         node: Node = session.windows[int(parts[0][1:])]
@@ -118,12 +142,82 @@ def find(session: Session, path: str) -> Node:
     return node
 
 
+def _within(scope: Node) -> set[int]:
+    """Identities of the groups and tabs inside ``scope`` (dataclass equality is by value)."""
+    if isinstance(scope, Session):
+        return {id(n) for w in scope.windows for n in [*w.items, *w.tabs()]}
+    if isinstance(scope, Window):
+        return {id(n) for n in [*scope.items, *scope.tabs()]}
+    return {id(t) for t in scope.tabs} if isinstance(scope, Group) else set()
+
+
+def _one(session: Session, scope: Node, kind: type, match, what: str) -> Node:
+    """The single node of ``kind`` inside ``scope`` that matches; anything else is refused with
+    the candidates listed, so the caller can pick one by path. Never the first match."""
+    inside = _within(scope)
+    hits = [(p, n) for p, n in walk(session) if isinstance(n, kind) and id(n) in inside and match(n)]
+    if len(hits) == 1:
+        return hits[0][1]
+    if not hits:
+        raise SystemExit(f"{what}: no match")
+    shown = "\n".join("  " + describe(p, n) for p, n in hits[:20])
+    more = f"\n  ... and {len(hits) - 20} more" if len(hits) > 20 else ""
+    raise SystemExit(f"{what}: {len(hits)} matches; name one by its path:\n{shown}{more}")
+
+
+_GROUP, _TAB = re.compile(r"(?:^|/)group:"), re.compile(r"(?:^|/)tab:")
+
+
+def find(session: Session, path: str) -> Node:
+    """Resolve a node path: ``w0``, ``w0/g2`` (item index), ``w0/g2/t1`` or ``w0/t3`` (flat tab
+    index); or a selector: ``group:TITLE`` (exact title, case-insensitive) and ``tab:TEXT``
+    (substring of URL or title, case-insensitive), alone, after a path prefix (``w1/group:TITLE``,
+    ``w0/g2/tab:TEXT``) or together (``group:TITLE/tab:TEXT``). ``tab:TEXT`` runs to the end of
+    the path, so TEXT may contain slashes. A selector must match exactly one node."""
+    whole, text = path, None
+    if not (_TAB.search(path) or _GROUP.search(path)):
+        return _index(session, path)
+    if m := _TAB.search(path):
+        path, text = path[: m.start()], path[m.end() :].casefold()
+    scope: Node = session
+    if m := _GROUP.search(path):
+        if m.start():
+            scope = _index(session, path[: m.start()])
+        title, rest = path[m.end() :], None
+
+        def titled(t):
+            return lambda g: g.title.casefold() == t.casefold()
+
+        try:
+            scope = _one(session, scope, Group, titled(title), f"group:{title}")
+        except SystemExit:
+            # `group:TITLE/t2`: a tab index after the title, unless a title really ends that way
+            if not (ix := re.fullmatch(r"(.*)/t(\d+)", title)) or text is not None:
+                raise
+            scope, rest = _one(session, scope, Group, titled(ix[1]), f"group:{ix[1]}"), int(ix[2])
+        if rest is not None:
+            if rest >= len(scope.tabs):
+                raise KeyError(whole)
+            return scope.tabs[rest]
+    elif path:
+        scope = _index(session, path)
+    if text is None:
+        return scope
+    return _one(
+        session, scope, Tab, lambda t: text in t.url.casefold() or text in t.title.casefold(), f"tab:{text}"
+    )
+
+
 SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "tabwright session",
     "description": "Ordered tree: session.windows[] > window.items[] (tab | group) > group.tabs[]. "
     "List order is the tab-strip order and is honoured on every write path. Node paths: w0, w0/g1 "
-    "(item index of a group), w0/g1/t0 (tab inside a group), w0/t3 (flat tab index across the window).",
+    "(item index of a group), w0/g1/t0 (tab inside a group), w0/t3 (flat tab index across the window). "
+    "Selectors, wherever a path is accepted: group:TITLE (exact title, case-insensitive), tab:TEXT "
+    "(substring of URL or title, case-insensitive; runs to the end of the path), optionally after a "
+    "path prefix (w1/group:TITLE) or combined (group:TITLE/tab:TEXT). A selector must match exactly "
+    "one node; otherwise exit 1 with the candidates and their paths.",
     "$defs": {
         "tab": {
             "type": "object",

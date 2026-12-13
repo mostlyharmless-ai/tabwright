@@ -52,19 +52,28 @@ def load_session(a) -> model.Session:
     return ad.read_profile(a.browser, a.profile, a.data_dir)
 
 
-def tree(s: model.Session, tabs: bool = False) -> str:
+def tree(s: model.Session, tabs: bool = False, only: model.Node | None = None) -> str:
+    """Listing in which every line starts with the node's path. ``only`` limits it to one
+    window, group or tab; the paths stay those of the whole session."""
+    keep = None
+    if isinstance(only, model.Window):
+        keep = {id(n) for n in [only, *only.items, *only.tabs()]}
+    elif only is not None:
+        keep = {id(n) for n in [only, *getattr(only, "tabs", [])]}
     lines = []
-    for wi, w in enumerate(s.windows):
-        lines.append(f"w{wi}: {len(w.tabs())} tabs, {len(w.groups())} groups")
-        for ii, it in enumerate(w.items):
-            if isinstance(it, model.Group):
-                lines.append(
-                    f"  g{ii} [{it.title}] {it.color}{' collapsed' if it.collapsed else ''} ({len(it.tabs)})"
-                )
-                if tabs:
-                    lines.extend(f"      {t.title[:60]} | {t.url[:90]}" for t in it.tabs)
-            elif tabs:
-                lines.append(f"  {'*' if it.active else ' '} {t_short(it)}")
+    for path, n in model.walk(s):
+        if keep is not None and id(n) not in keep:
+            continue
+        if isinstance(n, model.Window):
+            lines.append(f"{path}: {len(n.tabs())} tabs, {len(n.groups())} groups")
+        elif isinstance(n, model.Group):
+            lines.append(
+                f"  {path} [{n.title}] {n.color}{' collapsed' if n.collapsed else ''} ({len(n.tabs)})"
+            )
+        elif tabs:
+            lines.append(
+                f"{'      ' if path.count('/') == 2 else '  '}{path} {'*' if n.active else ' '} {t_short(n)}"
+            )
     return "\n".join(lines)
 
 
@@ -113,7 +122,11 @@ def _n(v) -> int:
 
 def cmd_list(a):
     s = load_session(a)
-    sys.stdout.write(model.dumps(s) if a.json else tree(s, a.tabs) + "\n")
+    node = model.find(s, a.path) if a.path else None
+    if a.json:  # with no path this is the whole session, unchanged: a compatibility surface
+        sys.stdout.write(model.dumps(node or s))
+    else:
+        print(tree(s, a.tabs or node is not None, node))
 
 
 def cmd_drop(a):
@@ -196,13 +209,14 @@ def cmd_tool(a):
     if kind not in t.scopes:
         raise SystemExit(f"{t.name} works on {', '.join(t.scopes)}, not on a {kind}")
     opts = {k.lstrip("-").replace("-", "_"): getattr(a, k.lstrip("-").replace("-", "_")) for k in t.options}
-    report = t.fn(node, **opts)
+    report = t.fn(node, session=s, **opts)
     if t.transform:
         print(json.dumps(report, ensure_ascii=False) if a.json else _summary(report), file=sys.stderr)
         emit(s, a)
-    elif "text" in report:
+    elif "text" in report and not (a.json and len(report) > 1):
         sys.stdout.write(report["text"])
     elif a.json:
+        report.pop("text", None)
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         print(_summary(report))
@@ -354,6 +368,7 @@ def main(argv=None) -> None:
     _source(p)
     p.add_argument("--tabs", action="store_true")
     p.add_argument("--json", action="store_true")
+    p.add_argument("path", nargs="?", help="show only this node: a path or a group:/tab: selector")
     p.set_defaults(fn=cmd_list)
 
     p = sub.add_parser("drop", help="remove a window (w0), group (w0/g1) or tab (w0/t3, w0/g1/t0)")
@@ -423,9 +438,9 @@ def main(argv=None) -> None:
             _sink(p)
         else:
             p.add_argument("--json", action="store_true")
-        p.add_argument("path", nargs="?", help="scope node (default: whole session)")
-        for flag, kw in t.options.items():
+        for flag, kw in t.options.items():  # before the scope, so a positional option leads
             p.add_argument(flag, **kw)
+        p.add_argument("path", nargs="?", help="scope node (default: whole session)")
         p.set_defaults(fn=cmd_tool)
 
     p = sub.add_parser(

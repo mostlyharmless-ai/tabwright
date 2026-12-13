@@ -80,6 +80,39 @@ def find_duplicates(node: Node, **_) -> Report:
     return {"duplicates": dups, "count": sum(len(v) - 1 for v in dups.values())}
 
 
+@tool(
+    "find",
+    ("session", "window", "group"),
+    options={"text": {"help": "text to look for in tab URLs and titles (case-insensitive)"}},
+)
+def find_tabs(node: Node, text: str = "", session: Session | None = None, **_) -> Report:
+    """Report every tab whose URL or title contains TEXT, with its path, window and group."""
+    whole = session or node
+    if not isinstance(whole, Session):
+        raise SystemExit("find: paths need the session the scope belongs to")
+    inside = {id(t) for t in tabs_of(node)}
+    needle, matches, group = text.casefold(), [], None
+    for path, n in model.walk(whole):
+        if isinstance(n, Group):
+            group = n
+        elif id(n) in inside and (needle in n.url.casefold() or needle in n.title.casefold()):
+            matches.append(
+                {
+                    "path": path,
+                    "window": path.split("/")[0],
+                    "group": group.title if path.count("/") == 2 else None,
+                    "title": n.title,
+                    "url": n.url,
+                }
+            )
+    lines = [
+        f"{m['path']}  {'[' + m['group'] + ']' if m['group'] is not None else '(loose)'}  "
+        f"{m['title'][:60]} | {m['url']}"
+        for m in matches
+    ]
+    return {"matches": matches, "count": len(matches), "text": "".join(line + "\n" for line in lines)}
+
+
 @tool("stats", ("session", "window", "group"))
 def stats(node: Node, **_) -> Report:
     """Count tabs per domain, plus totals."""

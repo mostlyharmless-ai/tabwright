@@ -541,13 +541,13 @@ class MainWindow(QMainWindow):
             opts[name] = kw.get("type", str)(v) if v != "" else kw.get("default")
         if t.transform or t.name != "check-urls":
             for n in nodes:
-                r = t.fn(n, **opts)
+                r = t.fn(n, session=self.session, **opts)
                 self.log(r["text"] if "text" in r else {"tool": t.name, "scope": model.KINDS[type(n)], **r})
             if t.transform:
                 self.rebuild()
             return
         self.status("checking URLs…")
-        worker = Worker(lambda: [t.fn(n, **opts) for n in nodes], self)
+        worker = Worker(lambda: [t.fn(n, session=self.session, **opts) for n in nodes], self)
         worker.done.connect(lambda r: (self.log(r), self.status("check-urls done")))
         worker.start()
 

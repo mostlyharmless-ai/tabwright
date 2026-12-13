@@ -1,6 +1,8 @@
 import json
 
-from tabwright import cli
+import pytest
+
+from tabwright import cli, model
 from tabwright.adapters import snss
 from tests.test_snss import sample
 
@@ -29,3 +31,107 @@ def test_save_compose(tmp_path, capsys, monkeypatch):
     out = json.loads(capsys.readouterr().out)
     assert [w["kind"] for w in out["windows"]] == ["window", "window"]
     assert [i["kind"] for i in out["windows"][1]["items"]] == ["group", "group"]
+
+
+def _named():
+    """Two windows; the title "docs" is used in both, "work" only in the first."""
+    T, G, W = model.Tab, model.Group, model.Window
+    return model.Session(
+        windows=[
+            W(
+                items=[
+                    T("https://a.example/inbox", "Inbox"),
+                    G(
+                        "work",
+                        tabs=[T("https://git.example/org/repo", "repo"), T("https://ci.example/", "CI")],
+                    ),
+                    G("docs", tabs=[T("https://docs.example/a", "A")]),
+                    T("https://a.example/late", "Late"),
+                ]
+            ),
+            W(items=[G("Docs", tabs=[T("https://docs.example/b", "B"), T("https://git.example/x/t2", "x")])]),
+        ]
+    )
+
+
+def _cli(tmp_path, capsys, *argv):
+    f = tmp_path / "s.json"
+    f.write_text(model.dumps(_named()))
+    try:
+        cli.main([argv[0], "-f", str(f), *argv[1:]])
+        code = "0"
+    except SystemExit as e:
+        code = str(e.code)
+    cap = capsys.readouterr()
+    return code, cap.out, cap.err
+
+
+def test_selectors_resolve_one_node_or_refuse_with_candidates():
+    s = _named()
+    w0, w1 = s.windows
+    assert model.find(s, "group:WORK") is w0.items[1]
+    assert model.find(s, "group:work/t1") is w0.items[1].tabs[1]
+    assert model.find(s, "w1/group:docs") is w1.items[0]
+    assert model.find(s, "tab:git.example/org") is w0.items[1].tabs[0]  # TEXT may hold slashes
+    assert model.find(s, "group:work/tab:ci") is w0.items[1].tabs[1]
+    assert model.find(s, "w0/g1/tab:REPO") is w0.items[1].tabs[0]
+    assert model.find(s, "w1/tab:git") is w1.items[0].tabs[1]
+    assert model.find(s, "w0/t3") is w0.items[2].tabs[0]  # index paths are untouched
+    for bad, said in [
+        ("group:docs", "2 matches"),  # never the first match
+        ("tab:git.example", "2 matches"),
+        ("group:nope", "no match"),
+        ("w0/group:work/tab:late", "no match"),  # the scope holds
+    ]:
+        with pytest.raises(SystemExit) as e:
+            model.find(s, bad)
+        assert said in str(e.value)
+    with pytest.raises(SystemExit) as e:
+        model.find(s, "group:docs")
+    assert "w0/g2 [docs]" in str(e.value) and "w1/g0 [Docs]" in str(e.value)
+    for bad in ["", "w9", "group:work/t7"]:
+        with pytest.raises(KeyError):
+            model.find(s, bad)
+
+
+def test_list_path_and_tab_paths(tmp_path, capsys):
+    code, out, _ = _cli(tmp_path, capsys, "list", "--json")
+    assert code == "0" and out == model.dumps(_named())  # no path: the whole session, unchanged
+    code, out, _ = _cli(tmp_path, capsys, "list", "--json", "group:work")
+    assert json.loads(out)["kind"] == "group" and len(json.loads(out)["tabs"]) == 2
+    code, out, _ = _cli(tmp_path, capsys, "list", "group:work")
+    assert out.splitlines() == [
+        "  w0/g1 [work] grey (2)",
+        "      w0/g1/t0   repo | https://git.example/org/repo",
+        "      w0/g1/t1   CI | https://ci.example/",
+    ]
+    code, out, _ = _cli(tmp_path, capsys, "list", "--tabs")
+    assert "  w0/t0   Inbox |" in out and "  w0/t4   Late |" in out and "      w1/g0/t1   x |" in out
+    for line in out.splitlines():  # every line names a path that resolves
+        model.find(_named(), line.split()[0].rstrip(":"))
+    code, out, _ = _cli(tmp_path, capsys, "list", "group:docs")
+    assert code != "0" and "2 matches" in code
+    code, out, _ = _cli(tmp_path, capsys, "export", "group:work", "--format", "urls")
+    assert out == "https://git.example/org/repo\nhttps://ci.example/\n"
+
+
+def test_find_reports_every_match_with_its_place(tmp_path, capsys):
+    code, out, _ = _cli(tmp_path, capsys, "find", "GIT.example")
+    assert out.splitlines() == [
+        "w0/g1/t0  [work]  repo | https://git.example/org/repo",
+        "w1/g0/t1  [Docs]  x | https://git.example/x/t2",
+    ]
+    code, out, _ = _cli(tmp_path, capsys, "find", "a.example", "--json")
+    r = json.loads(out)
+    assert r["count"] == 2 and "text" not in r
+    assert r["matches"][0] == {
+        "path": "w0/t0",
+        "window": "w0",
+        "group": None,
+        "title": "Inbox",
+        "url": "https://a.example/inbox",
+    }
+    code, out, _ = _cli(tmp_path, capsys, "find", "example", "w1")  # scoped to a window
+    assert [line.split()[0] for line in out.splitlines()] == ["w1/g0/t0", "w1/g0/t1"]
+    code, out, _ = _cli(tmp_path, capsys, "find", "nowhere")
+    assert code == "0" and out == ""
