@@ -523,3 +523,26 @@ Caleb, 2026-12-12: "register the tabwright MCP server in Claude Code". Step 1 of
 Still Caleb's: the guidance text proposed in agent-usage:0, and whether the schema gets a version field.
 
 <!-- Entry-ID: 01M9PZ6DJEM18Z3FGXP1ZF7SNH -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:58:23Z
+Index: 18
+Role: scribe
+Type: Note
+Title: The guidance block, edited to match the tool as built, is i…
+
+Spec: docs
+
+Caleb, 2026-12-12: "add the guidance block to my guidance file. There was user-level guidance added earlier - so use that space and edit the guidance, please."
+
+The block proposed in section B of agent-usage:0 (01M9PEGJRNWVQW18V9DRZ2D9EC) is now a section of Caleb's user-level Claude Code guidance on the workstation, revised to describe tabwright as it stands at `dcc4193`:
+
+- **Reading:** `find --live TEXT` and `list --live group:TITLE` replace the whole-session listing.
+- **Naming:** groups by title, with selectors.
+- **Dry-run:** "`--dry-run` first, show the diff" is now true, and the section says what the live dry-run lists.
+- **Close guard:** the section says what a live apply refuses and what to do about it. `--replace` is listed as destructive-class.
+- **Destructive class:** widened to process control, library and extension changes, and `check-urls`.
+- **MCP:** read-only `run` and `snapshot`; destructive `push` and `apply`.
+- **Also covered:** scratch profiles for write tests, reloading the companion after an upgrade, and friction reports through the issue template.
+
+<!-- Entry-ID: 01M9PZP79PT51XWTM1S3J1KYN6 -->
