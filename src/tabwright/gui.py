@@ -410,7 +410,18 @@ class MainWindow(QMainWindow):
         if q != QMessageBox.StandardButton.Yes:
             return
         try:
-            self.set_session(live.apply(self.session, b, self.data_dir), "bridge")
+            try:
+                after = live.apply(self.session, b, self.data_dir)
+            except SystemExit as e:
+                # Only the close guard (ours or the companion's) is worth a second question: the
+                # tree never saw some open tabs. Any other failure is reported as it is.
+                if "refused: applying would close" not in str(e):
+                    raise
+                q = QMessageBox.question(self, "Apply live", f"{e}\n\nClose them and apply anyway?")
+                if q != QMessageBox.StandardButton.Yes:
+                    raise
+                after = live.apply(self.session, b, self.data_dir, replace=True)
+            self.set_session(after, "bridge")
             self.status("applied live")
         except SystemExit as e:
             self.status(str(e))

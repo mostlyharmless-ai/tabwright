@@ -73,15 +73,69 @@ def request(op: str, browser: str = "brave", data_dir: Path | None = None, timeo
     return reply["result"]
 
 
+def _id(t: model.Tab):
+    return t.extra.get("tabId")
+
+
 def snapshot(browser: str = "brave", data_dir: Path | None = None) -> model.Session:
     s = model.from_dict(request("snapshot", browser, data_dir))
     s.browser = browser
+    # The tabs this snapshot saw: apply refuses to close a tab that is not among them.
+    s.extra["seen"] = [_id(t) for t in s.tabs()]
     return s
 
 
-def apply(session: model.Session, browser: str = "brave", data_dir: Path | None = None) -> model.Session:
-    s = model.from_dict(request("apply", browser, data_dir, timeout=600, session=model.to_dict(session)))
+def change(session: model.Session, now: model.Session) -> dict:
+    """What applying ``session`` would do to the running browser ``now``, matched by tab id
+    exactly as the extension matches: close, open, move, and the closes the session never saw."""
+    live_ids = {_id(t): t for t in now.tabs()}
+    kept = {_id(t) for t in session.tabs()} & live_ids.keys()
+    seen = set(session.extra.get("seen", []))
+
+    def brief(tabs):
+        return [{"title": t.title, "url": t.url} for t in tabs]
+
+    def places(s: model.Session) -> dict:
+        return {
+            _id(t): (w.extra.get("windowId"), i)
+            for w in s.windows
+            for i, t in enumerate(w.tabs())
+            if _id(t) in kept
+        }
+
+    was, will = places(now), places(session)
+    closing = [t for i, t in live_ids.items() if i not in kept]
+    return {
+        "close": brief(closing),
+        "open": brief(t for t in session.tabs() if _id(t) not in kept),
+        "move": sum(was[i] != will[i] for i in kept),
+        "unseen": brief(t for t in closing if _id(t) not in seen),
+    }
+
+
+def apply(
+    session: model.Session, browser: str = "brave", data_dir: Path | None = None, replace: bool = False
+) -> model.Session:
+    """Reconcile the running browser to ``session``. Refused when that would close a tab the
+    session's source snapshot never saw, unless ``replace`` says closing them is intended."""
+    unseen = change(session, snapshot(browser, data_dir))["unseen"]
+    if unseen and not replace:
+        why = (
+            "the browser changed since the snapshot; read it again and redo the edit"
+            if "seen" in session.extra
+            else "this session was not read from the running browser (a file, a named set or compose)"
+        )
+        raise SystemExit(
+            f"refused: applying would close {len(unseen)} open tab(s) this session never saw: {why}. "
+            "Pass --replace if closing them is intended."
+        )
+    # The companion (0.1.2+, `guard` in its ping) repeats the check on the tabs it is about to act on, which closes
+    # the gap between the snapshot above and the apply; an older one ignores `replace`.
+    s = model.from_dict(
+        request("apply", browser, data_dir, timeout=600, session=model.to_dict(session), replace=replace)
+    )
     s.browser = browser
+    s.extra["seen"] = [_id(t) for t in s.tabs()]
     return s
 
 

@@ -3,6 +3,8 @@ import os
 import struct
 import threading
 
+import pytest
+
 from tabwright import cli, live, model, native_host
 from tests.test_snss import sample
 
@@ -52,7 +54,8 @@ def test_snapshot_apply_and_cli(tmp_path, monkeypatch, capsys):
     s = live.snapshot("brave")
     assert len(s.windows) == 2 and s.browser == "brave"
     cli.main(["live", "status"])
-    assert "companion 0" in capsys.readouterr().out
+    cap = capsys.readouterr()
+    assert "companion 0" in cap.out and "predates the close guard" in cap.err  # no `guard` in the ping
     cli.main(["dedupe", "--live", "--apply"])
     assert "applied live" in capsys.readouterr().err
     assert len(seen["session"]["windows"]) == 2
@@ -94,7 +97,12 @@ def test_install_writes_manifest(tmp_path, monkeypatch):
 
 def test_push_json(tmp_path, monkeypatch, capsys):
     seen = {}
-    bridge(tmp_path, monkeypatch, {"apply": lambda m: seen.setdefault("s", m["session"])})
+    empty = {"kind": "session", "windows": []}  # nothing open, so nothing unseen to close
+    bridge(
+        tmp_path,
+        monkeypatch,
+        {"apply": lambda m: seen.setdefault("s", m["session"]), "snapshot": lambda m: empty},
+    )
     f = tmp_path / "s.json"
     f.write_text(model.dumps(sample()))
     cli.main(["push", "-f", str(f), "--live"])
@@ -119,3 +127,88 @@ def test_firefox_install_and_policy(tmp_path, monkeypatch, capsys):
     assert out["policies"]["ExtensionSettings"]["bad@x"]["installation_mode"] == "blocked"
     cli.main(["policy", "-b", "brave", "--block", "abc"])
     assert json.loads(capsys.readouterr().out) == {"ExtensionInstallBlocklist": ["abc"]}
+
+
+def _live(*ids):
+    """A one-window live session whose tabs carry the given ids."""
+    tabs = [{"kind": "tab", "url": f"https://e/{i}", "title": f"t{i}", "extra": {"tabId": i}} for i in ids]
+    return {"kind": "session", "windows": [{"kind": "window", "items": tabs, "extra": {"windowId": 1}}]}
+
+
+def test_change_reports_close_open_move_and_unseen():
+    s = model.from_dict(_live(1, 2, 3))
+    s.extra["seen"] = [1, 2, 3]
+    w = s.windows[0]
+    del w.items[0]  # close tab 1, which the snapshot saw
+    w.items.reverse()  # [3, 2]: tab 3 moves to the front, tab 2 stays at index 1
+    w.items.append(model.Tab("https://new/"))
+    ch = live.change(s, model.from_dict(_live(1, 2, 3, 4)))  # tab 4 opened since the snapshot
+    assert [t["url"] for t in ch["close"]] == ["https://e/1", "https://e/4"]
+    assert [t["url"] for t in ch["unseen"]] == ["https://e/4"]
+    assert [t["url"] for t in ch["open"]] == ["https://new/"]
+    assert ch["move"] == 1
+
+
+def _run(argv):
+    try:
+        cli.main(argv)
+    except SystemExit as e:
+        return str(e.code)
+    return ""
+
+
+def test_guard_refuses_unseen_closes_and_dry_run_says_so(tmp_path, monkeypatch, capsys):
+    now = {"s": _live(1, 2)}
+    applied = []
+
+    def apply(m):
+        applied.append(m["session"])
+        return m["session"]
+
+    bridge(tmp_path, monkeypatch, {"snapshot": lambda m: now["s"], "apply": apply})
+    f = tmp_path / "s.json"
+    cli.main(["list", "--live", "--json"])
+    f.write_text(capsys.readouterr().out)
+    assert json.loads(f.read_text())["extra"]["seen"] == [1, 2]
+
+    now["s"] = _live(1, 2, 3)  # a tab opens after the snapshot
+    assert "refused" in _run(["push", "-f", str(f), "--live"]) and not applied
+    cli.main(["push", "-f", str(f), "--live", "--dry-run", "--json"])
+    cap = capsys.readouterr()
+    assert [t["url"] for t in json.loads(cap.out)["unseen"]] == ["https://e/3"]
+    assert "close 1" in cap.err and "close: t3" in cap.err and "refused" in cap.err and not applied
+    assert _run(["push", "-f", str(f), "--live", "--replace"]) == "" and len(applied) == 1
+    assert applied[0]["extra"]["seen"] == [1, 2]  # the companion repeats the check from this
+
+    # a tab the snapshot saw and the edit removed is closed without complaint
+    s = json.loads(f.read_text())
+    del s["windows"][0]["items"][0]
+    f.write_text(json.dumps(s))
+    now["s"] = _live(1, 2)
+    assert _run(["push", "-f", str(f), "--live"]) == "" and len(applied) == 2
+
+    # a session that was never read live carries no seen-list: closing anything needs --replace
+    g = tmp_path / "file.json"
+    g.write_text(model.dumps(sample()))
+    assert "not read from the running browser" in _run(["push", "-f", str(g), "--live"])
+    assert len(applied) == 2
+    # the in-process transform path still applies: its snapshot is seconds old
+    assert _run(["dedupe", "--live", "--apply"]) == "" and len(applied) == 3
+
+
+def test_version(capsys):
+    assert _run(["--version"]) == "0" and capsys.readouterr().out.startswith("tabwright 0.")
+
+
+def test_mcp_push_forwards_replace(tmp_path, monkeypatch):
+    mcp_server = pytest.importorskip("tabwright.mcp_server")
+    applied = []
+    bridge(
+        tmp_path,
+        monkeypatch,
+        {"snapshot": lambda m: _live(1), "apply": lambda m: applied.append(m["replace"]) or m["session"]},
+    )
+    doc = model.to_dict(sample())  # never read live: no seen-list
+    r = mcp_server.push(doc, live=True)
+    assert r["code"] == 1 and "refused" in r["stderr"] and not applied
+    assert mcp_server.push(doc, live=True, replace=True)["code"] == 0 and applied == [True]

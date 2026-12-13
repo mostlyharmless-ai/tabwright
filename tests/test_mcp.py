@@ -40,5 +40,7 @@ async def test_run_snapshot_push(tmp_path):
             {"session": model.to_dict(sample()), "browser": "brave", "data_dir": str(out), "dry_run": True},
         )
         assert res.structured_content["code"] == 0 and "w1:" in res.structured_content["stderr"]
+        push = next(t for t in (await c.list_tools()).tools if t.name == "push")
+        assert push.input_schema["properties"]["replace"]["default"] is False
         sch = await c.read_resource("tabwright://schema")
         assert json.loads(sch.contents[0].text)["model"]["title"] == "tabwright session"

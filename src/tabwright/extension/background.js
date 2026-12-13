@@ -33,11 +33,13 @@ connect();
 async function handle(msg) {
   switch (msg.op) {
     case "ping":
-      return { id: chrome.runtime.id, version: chrome.runtime.getManifest().version };
+      // `guard` comes from this script, not the manifest: a browser can keep running a cached
+      // older script under a newer manifest version.
+      return { id: chrome.runtime.id, version: chrome.runtime.getManifest().version, guard: true };
     case "snapshot":
       return snapshot();
     case "apply":
-      await apply(msg.session);
+      await apply(msg.session, !!msg.replace);
       return snapshot();
     case "extensions":
       return (await chrome.management.getAll()).map(extInfo);
@@ -96,8 +98,22 @@ async function snapshot() {
 
 // Reconcile the browser to `session`. Tabs/groups/windows carrying ids are reused (moved,
 // regrouped); nodes without ids are created; live tabs absent from the session are closed.
-async function apply(session) {
-  const liveTabs = new Map((await chrome.tabs.query({})).map((t) => [t.id, t]));
+// Only normal windows are in play, the set `snapshot` reports: a popup or app window is never
+// touched. Before anything changes, a close of a tab outside `session.extra.seen` (the tabs
+// the session's snapshot saw) is refused unless `replace`; checked here, on the tabs about
+// to be acted on, so nothing can open in between.
+async function apply(session, replace) {
+  const liveTabs = new Map((await chrome.tabs.query({ windowType: "normal" })).map((t) => [t.id, t]));
+  if (!replace) {
+    const wanted = new Set();
+    for (const w of session.windows)
+      for (const it of w.items)
+        for (const t of it.kind === "group" ? it.tabs : [it]) wanted.add(t.extra && t.extra.tabId);
+    const seen = new Set((session.extra && session.extra.seen) || []);
+    const unseen = [...liveTabs.keys()].filter((id) => !wanted.has(id) && !seen.has(id));
+    if (unseen.length)
+      throw new Error(`refused: applying would close ${unseen.length} open tab(s) this session never saw`);
+  }
   const liveWins = new Set((await chrome.windows.getAll({ windowTypes: ["normal"] })).map((w) => w.id));
   const keep = new Set();
   const groupedNow = [...liveTabs.values()].filter((t) => t.groupId !== -1).map((t) => t.id);
