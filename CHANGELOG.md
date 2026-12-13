@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Tabs inside a group now carry `"kind": "tab"` in the JSON, as the schema always required,
+  so a tab can be moved out of a group by editing the JSON. Files without it still load. A
+  session file that fails to load is reported as "not a valid session" instead of "no such
+  node".
+
 - Companion 0.1.3: a live apply keeps existing groups and edits them in place instead of
   dissolving and rebuilding every group. Group ids now survive an apply, and Brave's
   saved-tab-group store no longer gains an orphaned record per group per apply. Each window

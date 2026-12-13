@@ -40,7 +40,10 @@ def _sink(ap: argparse.ArgumentParser) -> None:
 
 def load_session(a) -> model.Session:
     if a.file and a.file.suffix == ".json":
-        s = model.loads(a.file.read_text())
+        try:
+            s = model.loads(a.file.read_text())
+        except ValueError as e:  # JSON syntax or model shape; never reported as a missing node
+            raise SystemExit(f"{a.file}: not a valid session: {e}") from None
         if not isinstance(s, model.Session):
             raise SystemExit(f"{a.file} holds a {model.KINDS[type(s)]}, not a session")
         return s

@@ -123,6 +123,13 @@ of tabs whose URL exists nowhere else).
    active tab, so a session asking for both cannot be honoured; the old apply had the same
    limit.
 
+9. **Group tabs carry `kind`** (2026-12-12, issue 17): `to_dict` wrote group tabs through
+   `asdict`, without the `"kind": "tab"` the schema requires, so a tab moved out of a group
+   by editing JSON failed to load. The JSON now matches the schema. This adds a key to the
+   `list --file FILE --json` compatibility surface; it is additive and changes no existing
+   key. The schema has no version field to bump; whether to add one is open. Older files
+   still load: a node with a `url` and no `kind` is a tab.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default
