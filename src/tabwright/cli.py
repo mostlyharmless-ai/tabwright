@@ -303,6 +303,13 @@ def cmd_live(a):
     elif a.live_cmd == "status":
         r = live.request("ping", a.browser, a.data_dir, timeout=5)
         print(f"companion {r['version']} ({r['id']}) at {live.socket_path(a.browser, a.data_dir)}")
+        if not r.get("guard"):
+            print(
+                "the running companion script predates the close guard: reload the extension on the "
+                "browser's extensions page. Until then a live apply can close tabs in popup windows, "
+                "and the guard is a preflight only.",
+                file=sys.stderr,
+            )
     elif a.live_cmd == "extensions":
         exts = live.extensions(a.browser, a.data_dir)
         if a.json:

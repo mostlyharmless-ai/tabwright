@@ -52,7 +52,8 @@ def test_snapshot_apply_and_cli(tmp_path, monkeypatch, capsys):
     s = live.snapshot("brave")
     assert len(s.windows) == 2 and s.browser == "brave"
     cli.main(["live", "status"])
-    assert "companion 0" in capsys.readouterr().out
+    cap = capsys.readouterr()
+    assert "companion 0" in cap.out and "predates the close guard" in cap.err  # no `guard` in the ping
     cli.main(["dedupe", "--live", "--apply"])
     assert "applied live" in capsys.readouterr().err
     assert len(seen["session"]["windows"]) == 2
@@ -175,6 +176,7 @@ def test_guard_refuses_unseen_closes_and_dry_run_says_so(tmp_path, monkeypatch, 
     assert [t["url"] for t in json.loads(cap.out)["unseen"]] == ["https://e/3"]
     assert "close 1" in cap.err and "close: t3" in cap.err and "refused" in cap.err and not applied
     assert _run(["push", "-f", str(f), "--live", "--replace"]) == "" and len(applied) == 1
+    assert applied[0]["extra"]["seen"] == [1, 2]  # the companion repeats the check from this
 
     # a tab the snapshot saw and the edit removed is closed without complaint
     s = json.loads(f.read_text())

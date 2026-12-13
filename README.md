@@ -152,7 +152,11 @@ if it would close a tab the session never saw: one opened since the snapshot, or
 tab when the session came from a file, a named set or `compose`. Read again and redo the
 edit, or pass `--replace` when closing them is what you mean. `--dry-run` with `--live`
 lists the tabs that would close and open and counts the moves (`--json` for the same as
-data), so the change can be shown before it is made. In the GUI, "Load (bridge)" and "Apply
+data), so the change can be shown before it is made. The companion repeats the check on
+the tabs it is about to act on, and only ever touches normal windows: a tab in a popup or
+app window is neither listed nor closed. After upgrading, reload the extension on the
+browser's extensions page; `tabwright live status` says so while an older script is still
+running (a browser restart alone may not replace it). In the GUI, "Load (bridge)" and "Apply
 (bridge)" use the same path, and the running indicator shows "+ bridge" when the socket
 is up.
 

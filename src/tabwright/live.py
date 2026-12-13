@@ -129,7 +129,11 @@ def apply(
             f"refused: applying would close {len(unseen)} open tab(s) this session never saw: {why}. "
             "Pass --replace if closing them is intended."
         )
-    s = model.from_dict(request("apply", browser, data_dir, timeout=600, session=model.to_dict(session)))
+    # The companion (0.1.2+, `guard` in its ping) repeats the check on the tabs it is about to act on, which closes
+    # the gap between the snapshot above and the apply; an older one ignores `replace`.
+    s = model.from_dict(
+        request("apply", browser, data_dir, timeout=600, session=model.to_dict(session), replace=replace)
+    )
     s.browser = browser
     s.extra["seen"] = [_id(t) for t in s.tabs()]
     return s

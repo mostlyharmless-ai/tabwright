@@ -80,6 +80,14 @@ of tabs whose URL exists nowhere else).
    extension change. Verified on a scratch Brave profile: a tab opened after the snapshot
    refuses the push; a session-file session refuses; the dry-run's close and open lists
    matched the apply; an id-less push with `--replace` closed and recreated every tab.
+   Review then showed two holes a Python-side check cannot close, so the companion (0.1.2)
+   enforces the guard itself before changing anything and limits apply to normal windows.
+   Verified on a fresh scratch profile with a debug port as independent observer: a tab in
+   an app window survived applies, with and without `--replace`; the extension refused an
+   unseen close when called with the Python preflight bypassed. On a profile that had loaded
+   the older extension, two browser restarts still ran the old script under the new manifest
+   version (and it closed the app-window tab), so `live status` tests a flag the script
+   itself reports, and the reload is done on the extensions page.
 
 ## Open verifications
 

@@ -4,6 +4,9 @@
 
 - Live apply refuses to close a tab the session never saw (opened since the snapshot, or
   any open tab when the session was not read live); `--replace` overrides. The GUI asks.
+- Companion 0.1.2: the close guard is enforced inside the extension as well, and apply only
+  touches normal windows; tabs in popup and app windows were previously closed by any live
+  apply. Reload the extension after upgrading; `live status` reports a stale script.
 - `--dry-run` with `--live` reports the tabs that would close and open and the number moved;
   `--json` prints the same as data.
 - `tabwright --version`.
