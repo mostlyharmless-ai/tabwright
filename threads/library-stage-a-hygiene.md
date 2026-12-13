@@ -35,3 +35,22 @@ Plan library:0; ratification on the `library` thread; issues 21, 22 and 23. Spin
 3. Merged on Caleb's approval of that merge, then a Closure entry here and a note on the spine.
 
 <!-- Entry-ID: 01M9Q2VBG5B1D3HHFA2X48D3FQ -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T06:53:57Z
+Index: 1
+Role: scribe
+Type: Note
+Title: Conformance ledger seed and orientation at opening
+
+Spec: planner-architecture
+
+**Ledger.** Entries below this one whose titles begin "CONFORMANCE —" form this stage's conformance ledger. A deviation gets its own entry when it appears.
+
+**Orientation.**
+- Ratified: library:1 (01M9Q2V1AQMQDWEJBA5R4VPRV2), "Decision: the library plan is ratified, in two stages"; this stage's text in library-stage-a-hygiene:0 (01M9Q2VBG5B1D3HHFA2X48D3FQ).
+- Landed: `main` at `2596f34`. Before this stage, the 47 live groups were saved as template sets on disk, outside the code, on Caleb's instruction.
+- In flight: branch `library-hygiene`, in a separate clone, because the installed command runs from the main checkout.
+- Reserved: nothing.
+
+<!-- Entry-ID: 01M9Q2VZMYG3GBPBAHDVZ1Z186 -->
