@@ -191,3 +191,16 @@ Spec: planner-architecture
 - **Filed during stage C:** issue 29, the main tree's value-comparison drag bug, which predates this program.
 
 <!-- Entry-ID: 01M9Q740THR4PQMVJ6RFR1T03B -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T08:59:20Z
+Index: 6
+Role: scribe
+Type: Note
+Title: Stage C halted by the trip-wire; a design amendment awaits …
+
+Spec: planner-architecture
+
+Review of pull request 28 halted after two consecutive rounds with P1 findings in the library's file writes. After looking at all fourteen rounds together, the stage thread now carries a proposed amendment to library:2 (01M9Q31GZMF74WJGKZ6ANFYZJE). Every library write goes through one locked store operation, `library.edit`, shared by the CLI and the GUI. The pane becomes a view whose rows hold addresses rather than live objects. Cross-set moves write the destination before the source, so a failure duplicates and never loses. It is the entry titled "PROPOSED AMENDMENT — library writes through one locked store; the pane becomes a view" on library-stage-c-tree. It waits on Caleb's approval.
+
+<!-- Entry-ID: 01M9QA1JCDWGG05W59ATZAV5GP -->
