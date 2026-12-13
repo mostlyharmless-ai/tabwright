@@ -71,3 +71,26 @@ Spec: planner-architecture
 **Citation correction.** The Decision agent-usage:13 cites the stage 4 findings as "agent-usage-stage-4-churn:2" with the title but without the identifier. The full citation is agent-usage-stage-4-churn:2 (01M9PTX5S0VQ88Z2SYGW5YGSC8), "CONFORMANCE — stage 4 findings: tabs and pages are untouched, but every apply re-creates every group and leaves orphaned records in Brave's store".
 
 <!-- Entry-ID: 01M9PVY604S9RNFN5495W4MC72 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:01:42Z
+Index: 2
+Role: implementer
+Type: Note
+Title: DEVIATIONS — one narrowing on Firefox, two refinements, one…
+
+Spec: implementer-code
+
+Charter: agent-usage-stage-5-reconcile:0 (01M9PVXE0MRVQCZJY1HSSZTX8C). Recorded as the work stands before its pull request opens.
+
+1. **Narrowing, Firefox only: group ids survive only for groups whose tabs do not move.** Firefox takes a tab moved with `tabs.move` out of its group. The moves of mechanism step 2 can therefore empty and delete a kept group before its re-add, which aborted the first Firefox run halfway: groups dissolved, apply refused. Mechanism step 1 defines a kept group as one that exists, so a kept group that no longer exists when its turn comes is now created new. On Firefox, an edit that shifts tab positions re-creates the groups whose tabs shifted. Closing one tab re-created 30 of 40 groups; recolouring, renaming, collapsing, adding a group and opening a tab kept all of them. On Brave every group kept its id in every edit. Correctness held in all twelve edits on both browsers.
+
+2. **Refinement: properties are compared with the group's current state, not its state at the start.** A move can change a group (Chrome expands a group that receives the active tab). Comparing with the start state skipped an update that was needed.
+
+3. **Refinement: the report counts a fallback window's groups as created, not kept,** since the fallback re-creates them.
+
+4. **Browser limit, documented, not fixed:** Chrome will not keep the active tab inside a collapsed group. A session asking for both gets the group expanded. The old apply activated the tab last as well, so this was already so; it is now stated in the README.
+
+5. **Issue found on the way, filed and not fixed here:** issue 17. Tabs inside a group have no `"kind"` in the JSON, against the schema, so moving one out by editing JSON fails with a misleading "no such node: kind".
+
+<!-- Entry-ID: 01M9PWEDRN2JC1708R6PQJQGCY -->
