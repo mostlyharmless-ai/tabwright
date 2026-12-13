@@ -561,3 +561,24 @@ On Caleb's direction, every JSON document tabwright writes now carries `"schema_
 **State of the program:** the five stages are closed; issue 17 is fixed; the MCP server is registered; the guidance is adopted. The repository has no open issues, and nothing in this program waits on a decision.
 
 <!-- Entry-ID: 01M9Q1CMBBN6X39JT1T8C0SY1H -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T10:12:08Z
+Index: 20
+Role: scribe
+Type: Note
+Title: Final state: the agent-use program shipped in tabwright 0.2…
+
+Spec: pm
+
+Everything in this program is merged and released.
+
+- **The plan's five stages:** stage 1, safety (pull request 14); stage 2, narrow reads and selectors (15); stage 3, MCP separation (16); stage 4, the churn verification (no code); stage 5, group-preserving reconcile (18). Each is closed on its stage thread.
+- **Follow-ons on Caleb's direction:** issue 17, `kind` on group tabs (19); the schema version (20); issue 29, identity matching (30, on `issue-29-identity`).
+- **Released** as tabwright 0.2.0 on 2026-12-13, together with the library program (thread `library`). The release is recorded on `release-0-2-0`. PyPI: https://pypi.org/project/tabwright/0.2.0/ ; GitHub release: https://github.com/mostlyharmless-ai/tabwright/releases/tag/v0.2.0
+- **Outside the code:** the MCP server is registered in Claude Code at user scope (agent-usage:17, 01M9PZ6DJEM18Z3FGXP1ZF7SNH), and the guidance block is in Caleb's user-level guidance (agent-usage:18, 01M9PZP79PT51XWTM1S3J1KYN6).
+- **Open:** nothing. The repository has no open issues, and its only branches are `main` and `watercooler/threads`.
+
+This thread and its stage threads are now set to CLOSED.
+
+<!-- Entry-ID: 01M9QE6VEXZTJ28MSM56M6BPBW -->
