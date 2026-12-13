@@ -59,3 +59,31 @@ Charter: library-stage-b-deploy:0 (01M9Q32A6GCBC972CN4ENR7QMR).
 No narrowing. Issues 24 and 25 stay open until their GUI parts land.
 
 <!-- Entry-ID: 01M9Q3H4XET5QCX2MWBAFJ3BH7 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T07:28:44Z
+Index: 2
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #27: command line plus append-only open in…
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/27, branch `library-deploy`, head `b1310d1`, now based on `main` (stage A merged as `48da8bb`; `main` merged into the branch, a fast-forward with no force-push).
+
+**Implements:**
+- The command-line text quoted in library-stage-b-deploy:0 (01M9Q32A6GCBC972CN4ENR7QMR): `new-set` and `open`.
+- As amended by library:4 (01M9Q4KD74ANAZ8YZ9Q5WMSHP1), the mechanism of library:3 (01M9Q3NKNBJMRSZC28M47WRJK4): a companion `open` request that creates windows and touches nothing existing (companion 0.1.4); `tabwright open` uses it, and falls back with a warning to read-append-apply on an older companion; `live status` names a companion without it.
+
+**Verification:**
+- 58 tests; CI to confirm on `b1310d1`.
+- **Scratch Brave** (its own library folder): `open` of a saved live group plus a URL set made one new window with both groups, correct colours and collapsed states. A window set with a pinned tab and an active tab opened correctly. The original window's tabs, groups, ids, titles, colours and collapsed states were unchanged. The only difference was its `focused` flag: the desktop gave the new window focus despite the companion asking for an unfocused window.
+- **Scratch Firefox 161:** the same, with the original window's tabs and groups unchanged.
+
+**Deviations:** library-stage-b-deploy:1 (01M9Q3H4XET5QCX2MWBAFJ3BH7), plus two:
+- `open --dry-run` no longer reads the browser, since the append needs no reading.
+- The focus change is recorded and not fixed: a user who opens a window usually wants to see it.
+
+**Review:** round 1 found the reconcile race that led to library:3. Round 2 follows on `b1310d1`.
+
+<!-- Entry-ID: 01M9Q4VN983XB1TE4P2NKR2RZR -->
