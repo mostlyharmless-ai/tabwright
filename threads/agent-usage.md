@@ -328,3 +328,16 @@ Registering the MCP server in any client; anyone's guidance text; any change to 
 [watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. On the plan: "1. Please start the work. 2. Issues *and* threads, issues forst so that threads may reference them." Then, shown this Decision's content and asked to approve recording it: "Approve the Decision write, please. Let's start developing appropriately using branches and PRs."]
 
 <!-- Entry-ID: 01M9PH430VS6CWQF7RSJ0HC0HG -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:45:23Z
+Index: 7
+Role: scribe
+Type: Note
+Title: Stage 1 (safety) opened
+
+Spec: planner-architecture
+
+Stage 1 of agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG), "Decision: the agent-use plan is ratified for execution, in four stages", is open on its own thread: agent-usage-stage-1-safety:0 (01M9PH4WP1M01XJ4NZY3CNYG50), "CHARTER — stage 1, safety: housekeeping, truthful live dry-run, close guard". It covers issues 3, 4, 5 and 6. Conformance, deviations and review for the stage are recorded there; this thread carries only stage openings, closures and plan changes from here on.
+
+<!-- Entry-ID: 01M9PH6YV4JE7646E110YM6HTN -->
