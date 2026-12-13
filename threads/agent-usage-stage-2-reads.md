@@ -80,3 +80,26 @@ Spec: planner-architecture
 **Reserved:** nothing. Open issues outside this stage: 10, 11, 12 (stage 3), 13 (stage 4).
 
 <!-- Entry-ID: 01M9PKPZEEJT79RXTFSKCR5BKF -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:32:34Z
+Index: 3
+Role: implementer
+Type: Note
+Title: DEVIATIONS — five additions beyond the charter text
+
+Spec: implementer-code
+
+Charter: agent-usage-stage-2-reads:0 (01M9PKMSV0A9EXMQQKYW4EMQTJ). Recorded as the work stands before its pull request opens. No narrowing: every sentence of the quoted text is implemented.
+
+1. **Every line of the text listing starts with a full path, groups included.** The charter says "tab paths printed in the tree". Group lines used to carry a bare `g3`; they now carry `w0/g3`, and tab lines `w0/g3/t1` or `w0/t5`, so any line's first word can be handed back as a path. The text listing is commentary, not the JSON compatibility surface; it grows about a tenth (68 KB to 75 KB on the live session).
+
+2. **`list PATH` shows the node's tabs without `--tabs`.** A narrow read of a group that omitted its tabs would be useless.
+
+3. **Two selector forms the charter does not name:** a tab index after a group title (`group:TITLE/t2`), and a selector after any index prefix (`w0/g2/tab:TEXT`), not only a window prefix. `tab:TEXT` runs to the end of the path so that TEXT can be a URL fragment containing slashes.
+
+4. **Registry plumbing.** A tool function now receives the session as well as its scope node (so `find` can report session paths), and a tool option may be positional (`find TEXT`). The GUI passes the session the same way. With `--json`, a report that carries both text and data prints the data.
+
+5. **`find` with no match exits 0 with empty output.** The charter does not say. A report that found nothing is not a refusal; the JSON form carries `count: 0`.
+
+<!-- Entry-ID: 01M9PKXC7R22V08J5G2NYTMWWW -->
