@@ -54,3 +54,23 @@ Spec: planner-architecture
 - Reserved: nothing.
 
 <!-- Entry-ID: 01M9Q2VZMYG3GBPBAHDVZ1Z186 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T06:56:12Z
+Index: 2
+Role: implementer
+Type: Note
+Title: DEVIATIONS — four more live keys stripped than the charter …
+
+Spec: implementer-code
+
+Charter: library-stage-a-hygiene:0 (01M9Q2VBG5B1D3HHFA2X48D3FQ).
+
+1. **More stripped than named.** The charter names `tabId`, `groupId` and `windowId`. Also stripped: `focused` (window), and `seen`, `live` and `reconcile` (session), which a live snapshot also writes. `seen` matters most. A saved session carrying an old snapshot's seen-list would count matching current tab ids as seen if it were later pushed live, letting that push close tabs it never saw.
+2. **Kept, deliberately:** the session-file ids (`session_id` and `token` from Chromium files, `id` from Firefox). The offline write paths use them, and they name nothing in the running browser.
+3. **Refresh signature:** the pane re-reads the folder when the set of names or any file's modification time changes, not only on added or removed names, so a set rewritten on disk with a new kind shows correctly.
+4. **Selection kept** across an automatic refresh, so the pane does not jump while Caleb is using it.
+
+No narrowing.
+
+<!-- Entry-ID: 01M9Q302S54CYGGQ8PQ7P8NXDG -->
