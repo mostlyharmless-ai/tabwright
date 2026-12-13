@@ -295,3 +295,36 @@ Scratch Brave profile, companion 0.1.1 loaded unpacked, the working browser unto
 The `tabwright` command installed on the workstation is an editable install of the main checkout, and the native host wrapper runs from that checkout too. Editing the main checkout changes the tool every session uses the moment a file is saved. Work on this plan therefore happens in a separate clone, and a change reaches the installed tool only when it is merged and the main checkout is updated.
 
 <!-- Entry-ID: 01M9PFK3DXDT0KR0SYCEDF05RT -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:43:49Z
+Index: 6
+Role: planner
+Type: Decision
+Title: Decision: the agent-use plan is ratified for execution, in …
+
+Spec: planner-architecture
+
+## What is decided
+
+The plan for agent use of tabwright is ratified for execution. Its text of record is the "Proposed plan" section of agent-usage:1 (01M9PETAP8DRGKCB2E6F6CNHGE), "Discovery and proposed plan for agent use of tabwright", as amended by agent-usage:3 (01M9PF2K6XT0J8Y1H803CAPMWN), "Plan as it stands after the desk's answers", and mapped to issues 3 to 13 in agent-usage:4 (01M9PF9QYQDMRBG4NFBC381JWD), "Issues filed for the plan".
+
+Development proceeds on branches and pull requests, one stage at a time.
+
+## Stages
+
+This thread is the program spine. Each stage gets its own thread with a charter quoting its section of the plan.
+
+1. **Safety:** plan steps 1 and 2 together. Housekeeping (issues 3 and 4) is too small to carry a stage of its own, so it rides with the truthful live dry-run and the close guard (issues 5 and 6).
+2. **Narrow reads and selection by name:** plan step 3 (issues 7, 8, 9).
+3. **MCP separation:** plan step 4 (issues 10, 11, 12).
+4. **Reconcile churn:** verification only (issue 13); any change to the extension's apply is outside this ratification and would need its own.
+
+## What this does not cover
+
+Registering the MCP server in any client; anyone's guidance text; any change to the companion extension; merging. Each pull request is merged only on Caleb's approval of that merge.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. On the plan: "1. Please start the work. 2. Issues *and* threads, issues forst so that threads may reference them." Then, shown this Decision's content and asked to approve recording it: "Approve the Decision write, please. Let's start developing appropriately using branches and PRs."]
+
+<!-- Entry-ID: 01M9PH430VS6CWQF7RSJ0HC0HG -->
