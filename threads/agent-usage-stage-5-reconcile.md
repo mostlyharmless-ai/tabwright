@@ -178,3 +178,22 @@ Updates "CONFORMANCE — PR #18: group-preserving reconcile" on this thread.
 **After merge:** update the main checkout, then Caleb reloads the companion; `tabwright live status` shows 0.1.3.
 
 <!-- Entry-ID: 01M9PXAF61M5V609AGT6KQWVE1 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:26:17Z
+Index: 6
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #18 merged as f6b0c62; closure waits on th…
+
+Spec: implementer-code
+
+- Caleb approved this merge, 2026-12-12: "approve merge of PR 18".
+- Squash-merged at the reviewed head `929a035` as `f6b0c62`. Issue 13 closed.
+- Main checkout at `f6b0c62`. The CLI now prints groups kept and created when the companion reports them.
+- The working browser still runs companion 0.1.2. It keeps the close guard and uses the old rebuild until it is reloaded. `live status` does not warn about it, because its stale-script check tests the stage 1 guard flag, which 0.1.2 has; the version it prints is the signal.
+- No scope changed at merge.
+
+Closure follows once `tabwright live status` in the working browser reports 0.1.3.
+
+<!-- Entry-ID: 01M9PXVF02BWJ6KGAA7CHA0TA2 -->
