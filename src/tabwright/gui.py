@@ -618,9 +618,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ library
     def refresh_lib(self):
         keep = self.lib_selected()
-        self.lib_sig = library.signature()
+        sig, entries = library.signature(), library.names()  # read fully before touching the pane
+        self.lib_sig = sig
         self.lib.clear()
-        for name, kind in library.names():
+        for name, kind in entries:
             self.lib.addItem(f"{name}  ({kind})")
             if name == keep:
                 self.lib.setCurrentRow(self.lib.count() - 1)

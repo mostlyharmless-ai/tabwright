@@ -44,6 +44,21 @@ def test_sets_are_templates_on_save_and_load(lib):
     assert [t.url for t in library.load("old").tabs()] == [t.url for t in _named().tabs()]
 
 
+def test_save_is_exclusive_for_a_new_name(lib, monkeypatch):
+    # another process creates the file between our check and our write: we must not overwrite it
+    real_open = type(lib).open
+
+    def racing_open(self, mode="r", *a, **k):
+        if mode == "x" and self.name == "race.json":
+            self.write_text("theirs")
+        return real_open(self, mode, *a, **k)
+
+    monkeypatch.setattr(type(lib), "open", racing_open)
+    with pytest.raises(SystemExit):
+        library.save("race", _named())
+    assert (lib / "race.json").read_text() == "theirs"
+
+
 def test_save_refuses_to_replace_without_force(tmp_path, capsys):
     f = tmp_path / "s.json"
     f.write_text(model.dumps(_named()))
@@ -75,6 +90,11 @@ def test_gui_library_pane_follows_the_folder(lib, monkeypatch):
     library.save("another", _named().windows[1])
     w.poll()
     assert w.lib_selected() == "from-cli" and w.lib.count() == 2  # selection kept across a refresh
+
+    # a malformed file is listed as unreadable; the rest of the pane survives
+    (lib / "broken.json").write_text("{not json")
+    w.poll()
+    assert w.lib.count() == 3 and "broken  (unreadable)" in [w.lib.item(i).text() for i in range(3)]
 
     # Save selected as… over an existing name asks; "No" leaves the set alone
     asked = []

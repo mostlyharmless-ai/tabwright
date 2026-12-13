@@ -44,9 +44,15 @@ def exists(name: str) -> bool:
 def save(name: str, node: model.Node, force: bool = False) -> Path:
     """Write ``node`` as a template. An existing set of that name is replaced only with ``force``."""
     path = library_dir() / f"{name}.json"
-    if path.exists() and not force:
-        raise SystemExit(f"a saved set named {name!r} exists; pass --force to replace it")
-    path.write_text(model.dumps(template(node)))
+    text = model.dumps(template(node))
+    if force:
+        path.write_text(text)
+        return path
+    try:
+        with path.open("x") as f:  # exclusive: two savers racing for a new name cannot both win
+            f.write(text)
+    except FileExistsError:
+        raise SystemExit(f"a saved set named {name!r} exists; pass --force to replace it") from None
     return path
 
 
@@ -63,9 +69,14 @@ def signature() -> tuple:
 
 
 def names() -> list[tuple[str, str]]:
+    """(name, kind) for every set; a file that does not load is listed as "unreadable"."""
     out = []
     for p in sorted(library_dir().glob("*.json")):
-        out.append((p.stem, model.loads(p.read_text()).__class__.__name__.lower()))
+        try:
+            kind = model.loads(p.read_text()).__class__.__name__.lower()
+        except (OSError, ValueError):  # half-written, hand-edited, or from a newer tabwright
+            kind = "unreadable"
+        out.append((p.stem, kind))
     return out
 
 
