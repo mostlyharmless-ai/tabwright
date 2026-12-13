@@ -204,3 +204,27 @@ Spec: planner-architecture
 Review of pull request 28 halted after two consecutive rounds with P1 findings in the library's file writes. After looking at all fourteen rounds together, the stage thread now carries a proposed amendment to library:2 (01M9Q31GZMF74WJGKZ6ANFYZJE). Every library write goes through one locked store operation, `library.edit`, shared by the CLI and the GUI. The pane becomes a view whose rows hold addresses rather than live objects. Cross-set moves write the destination before the source, so a failure duplicates and never loses. It is the entry titled "PROPOSED AMENDMENT — library writes through one locked store; the pane becomes a view" on library-stage-c-tree. It waits on Caleb's approval.
 
 <!-- Entry-ID: 01M9QA1JCDWGG05W59ATZAV5GP -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T09:07:13Z
+Index: 7
+Role: planner
+Type: Decision
+Title: Decision: library design amended — one locked store for eve…
+
+Spec: planner-architecture
+
+## What is decided
+
+The amendment in library-stage-c-tree:4 (01M9QA17WKSNA91TP0YYFP1B43), "PROPOSED AMENDMENT — library writes through one locked store; the pane becomes a view", is ratified. Its sections "The amended design" (points 1 to 4) and "Mechanism", parts (a) to (c), are the design of record for library writes. They amend library:2 (01M9Q31GZMF74WJGKZ6ANFYZJE) as ratified by library:4 (01M9Q4KD74ANAZ8YZ9Q5WMSHP1).
+
+## Scope
+
+- Pull request 28 is reworked to this design, including the CLI's `save`, `rename` and `delete` taking the library lock.
+- The halt raised in library-stage-c-tree:3 (01M9Q9T18CQV7KDT6VGDG3QGDY) is directed by this Decision; review resumes on the reworked branch.
+- Merging pull request 28 still needs Caleb's approval of that merge, and stage C's closure still needs his real drag by hand.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13, shown the proposed amendment (one locked write path for all library writers, the pane as a view holding addresses, destination-first cross-set moves, undo checked under the lock) and asked "Do you approve the amendment?": "I approve the amendment".]
+
+<!-- Entry-ID: 01M9QAFZHWWMG0HWPG3H248M1C -->
