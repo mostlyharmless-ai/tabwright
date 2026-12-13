@@ -43,3 +43,28 @@ Plan library:0; amendments library:2 and library:3, ratified by library:4; issue
 3. Merged on Caleb's approval of that merge, after stage B.
 
 <!-- Entry-ID: 01M9Q51WMJ54AKMB3FNJP3K687 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T07:43:23Z
+Index: 1
+Role: implementer
+Type: Note
+Title: DEVIATIONS — library tree: buttons removed in favour of in-…
+
+Spec: implementer-code
+
+Charter: library-stage-c-tree:0 (01M9Q51WMJ54AKMB3FNJP3K687).
+
+1. **Buttons removed.**
+   - "Load into selected" is gone, as ratified: dragging into the main tree replaces it.
+   - The "Rename" and "Delete" buttons are also gone, since F2 or double-click renames and right-click or the Delete key deletes.
+   - Kept or added below the pane: Save selected as…, New set from URLs…, Undo, Refresh.
+2. **Addition:** the Delete key removes the selection, after a confirmation, as right-click Delete does.
+3. **A set row cannot be dragged.** Moving a whole set inside another set is not in the design, and dropping onto a set copies into it.
+4. **Several nodes dragged onto empty library space make one set:** windows make a session, and tabs and groups make a window. The design spoke of one node.
+5. **No fallback in the GUI for an older companion.** "Open in browser" and "Deploy window" show "reload the extension" instead of falling back to a reconcile as the CLI does. A GUI user can act on the message at once, and the fallback's race is what the companion request exists to remove.
+6. **Reading of the verification sentence:** the offscreen tests call the drop handlers with the target the drop resolves to, not synthesized Qt drag events, which do not work reliably offscreen. The real drag is covered by the check by hand in the closure criteria.
+
+No narrowing.
+
+<!-- Entry-ID: 01M9Q5PFK57DHPW46N4YBZE2X0 -->
