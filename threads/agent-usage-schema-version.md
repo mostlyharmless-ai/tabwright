@@ -1,7 +1,7 @@
 # agent-usage-schema-version
 
 Topic: agent-usage-schema-version
-Status: OPEN
+Status: CLOSED
 Ball: Claude Code (calebjacksonhoward)
 
 ---
