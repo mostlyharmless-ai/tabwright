@@ -503,3 +503,23 @@ Issue 17, found during stage 5 and fixed on Caleb's direction outside the five s
 The repository has no open issues. Still Caleb's: registering the MCP server in a client; the guidance text proposed in agent-usage:0 (01M9PEGJRNWVQW18V9DRZ2D9EC); whether the model schema gets a version field.
 
 <!-- Entry-ID: 01M9PYJQFTS07PN2TNXF1R2YN0 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:49:45Z
+Index: 17
+Role: scribe
+Type: Note
+Title: tabwright MCP server registered in Claude Code at user scop…
+
+Spec: ops
+
+Caleb, 2026-12-12: "register the tabwright MCP server in Claude Code". Step 1 of the improvement loop in agent-usage:0 (01M9PEGJRNWVQW18V9DRZ2D9EC), which that entry reserved to his word.
+
+- Command: `claude mcp add tabwright --scope user -- /home/caleb/.local/bin/tabwright mcp`. The absolute path means the server does not depend on a client's PATH. It points at the editable install of the main checkout, now at `dcc4193`.
+- `claude mcp get tabwright` reports it connected, user scope, stdio.
+- Every new Claude Code session on the workstation gets the tools `run` (read-only), `snapshot` (read-only), and `push` and `apply` (annotated destructive), plus the `tabwright://schema` resource. Sessions already running pick it up on restart.
+- Undo: `claude mcp remove tabwright -s user`.
+
+Still Caleb's: the guidance text proposed in agent-usage:0, and whether the schema gets a version field.
+
+<!-- Entry-ID: 01M9PZ6DJEM18Z3FGXP1ZF7SNH -->
