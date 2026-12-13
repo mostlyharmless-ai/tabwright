@@ -111,3 +111,16 @@ Closed against library-stage-b-deploy:0 (01M9Q32A6GCBC972CN4ENR7QMR), as amended
 [watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13, asked "Do you approve merging pull request 27?": "approve merge of PR 27".]
 
 <!-- Entry-ID: 01M9Q73QPJBBKF6KEP0WCE1ZW6 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T08:09:24Z
+Index: 4
+Role: scribe
+Type: Note
+Title: Companion 0.1.4 confirmed running in the working browser
+
+Spec: implementer-code
+
+After Caleb reloaded the companion on 2026-12-13, `tabwright live status` in the working browser reports companion 0.1.4 with no warnings. `tabwright open` now uses the append-only request, not the fallback. This settles the step left open in agent-usage-stage-b's Closure, library-stage-b-deploy:3 (01M9Q73QPJBBKF6KEP0WCE1ZW6).
+
+<!-- Entry-ID: 01M9Q764ADVZ3H7J7ZSEM3QD2T -->
