@@ -65,7 +65,13 @@ def load(name: str) -> model.Node:
 
 def signature() -> tuple:
     """Changes whenever a set is added, removed, renamed or rewritten."""
-    return tuple(sorted((p.name, p.stat().st_mtime_ns) for p in library_dir().glob("*.json")))
+    out = []
+    for p in library_dir().glob("*.json"):
+        try:
+            out.append((p.name, p.stat().st_mtime_ns))
+        except FileNotFoundError:  # removed or renamed by another process mid-scan
+            continue
+    return tuple(sorted(out))
 
 
 def names() -> list[tuple[str, str]]:
@@ -74,6 +80,8 @@ def names() -> list[tuple[str, str]]:
     for p in sorted(library_dir().glob("*.json")):
         try:
             kind = model.loads(p.read_text()).__class__.__name__.lower()
+        except FileNotFoundError:  # removed or renamed by another process mid-scan
+            continue
         except (OSError, ValueError):  # half-written, hand-edited, or from a newer tabwright
             kind = "unreadable"
         out.append((p.stem, kind))

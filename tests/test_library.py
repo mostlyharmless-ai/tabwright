@@ -59,6 +59,25 @@ def test_save_is_exclusive_for_a_new_name(lib, monkeypatch):
     assert (lib / "race.json").read_text() == "theirs"
 
 
+def test_a_set_vanishing_mid_scan_is_skipped(lib, monkeypatch):
+    library.save("stays", _named())
+    library.save("goes", _named())
+    real_stat, real_read = type(lib).stat, type(lib).read_text
+
+    def gone(real):
+        def f(self, *a, **k):
+            if self.name == "goes.json":
+                raise FileNotFoundError(self)
+            return real(self, *a, **k)
+
+        return f
+
+    monkeypatch.setattr(type(lib), "stat", gone(real_stat))
+    monkeypatch.setattr(type(lib), "read_text", gone(real_read))
+    assert [n for n, _ in library.signature()] == ["stays.json"]
+    assert library.names() == [("stays", "session")]
+
+
 def test_save_refuses_to_replace_without_force(tmp_path, capsys):
     f = tmp_path / "s.json"
     f.write_text(model.dumps(_named()))
