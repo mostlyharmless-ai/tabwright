@@ -130,3 +130,26 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/15, branch `ag
 **Merge:** waits on review and on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9PKYK9BFVYKH1P8BCS8AJVE -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:38:04Z
+Index: 5
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #15 after two review rounds: merge candida…
+
+Spec: implementer-code
+
+Updates the entry "CONFORMANCE — PR #15: find, list PATH, tab paths, selectors" on this thread.
+
+**Review round 1** (Codex, against `8d2ba17`): two P2, no P1. Both were local corrections at the cited site, no new mechanism.
+1. The tab-index fallback of `group:TITLE/t2` also fired when the full title matched several groups, resolving to an unrelated tab. This contradicted the charter's "Never first-match" (agent-usage-stage-2-reads:0, 01M9PKMSV0A9EXMQQKYW4EMQTJ). The fallback is the third deviation recorded in agent-usage-stage-2-reads:3 (01M9PKXC7R22V08J5G2NYTMWWW); it now applies only when no group has the full title. Fixed in `2809693`, with a test.
+2. `find` crashed when the GUI passed an empty text field. Fixed in `2809693`, with a test.
+
+**Review round 2** (Codex, against `2809693`): no findings. The reviewer could not run the socket-based tests in its sandbox; the suite (45) passes locally and in CI.
+
+**State.** Pull request 15 at `2809693`, CI green on Python 3.12 and 3.13, closes issues 7, 8 and 9. Closure criterion 2 (unchanged `list --json`) is asserted by a test. No live write was made.
+
+**Merge:** waits on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9PM7EJQRCEDNJC9V5E9GTD3 -->
