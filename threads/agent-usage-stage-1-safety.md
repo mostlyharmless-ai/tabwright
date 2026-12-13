@@ -60,3 +60,22 @@ Spec: planner-architecture
 Entries below this one whose titles begin "CONFORMANCE —" form this stage's conformance ledger: one per pull request, posted when the pull request opens, stating the charter text it implements, the items it covers and its deviations, and updated at merge. A deviation gets its own entry at the moment it appears and is cited from the conformance entry.
 
 <!-- Entry-ID: 01M9PH5B4PC8MZ80QYPM9C3JM8 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:44:56Z
+Index: 2
+Role: scribe
+Type: Note
+Title: ORIENTATION — stage 1 at opening
+
+Spec: planner-architecture
+
+**Ratified:** the plan, by agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG); this stage's text, in agent-usage-stage-1-safety:0 (01M9PH4WP1M01XJ4NZY3CNYG50), "CHARTER — stage 1, safety".
+
+**Landed:** nothing merged. The `agent-friction` label exists on the repository. Issues 3 to 13 are filed, per agent-usage:4 (01M9PF9QYQDMRBG4NFBC381JWD).
+
+**In flight:** the stage's code and tests, written and verified before this thread existed and reported at agent-usage:5 (01M9PFK3DXDT0KR0SYCEDF05RT), "Safety work written and verified on a scratch profile". Uncommitted in a separate clone; branch and pull request follow this entry.
+
+**Reserved:** nothing. Stages 2 to 4 are not open.
+
+<!-- Entry-ID: 01M9PH658WYNPMW8KZ2E7XBZN0 -->
