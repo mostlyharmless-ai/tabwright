@@ -77,3 +77,30 @@ Spec: planner-architecture
 **Reserved:** nothing. Issue 13 (stage 4) is the only open issue outside this stage.
 
 <!-- Entry-ID: 01M9PT1T37Z8R33EYNPWFGKV7D -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:22:43Z
+Index: 3
+Role: implementer
+Type: Note
+Title: DEVIATIONS — six points where the work goes beyond or reads…
+
+Spec: implementer-code
+
+Charter: agent-usage-stage-3-mcp:0 (01M9PSZZS6XTX98YC69292R8V5). Recorded as the work stands before its pull request opens. No narrowing.
+
+1. **`check-urls` is refused by `run` and goes through `apply`.** The charter records that it reaches the network; issue 12's sibling, issue 10, asks that it be "marked". Marking the whole of `run` as open-world for one command would dilute the read-only annotation, so the command moves to the tool whose annotation already says a human should be asked.
+
+2. **`run` works from an allowlist.** The charter lists what is refused. The implementation lists what is served, so a command added to the CLI later is refused by `run` until someone decides it is a read. Reports and transforms added to the tool registry are served automatically while they have no write sink.
+
+3. **More counts as a write than the charter names.** `--out FILE` (writes a file), `save` (writes a named set) and `live install` (writes the native-host manifest) are refused by `run` alongside the classes the charter lists.
+
+4. **`snapshot` adds `extra.source` ("live" or "file") to the document it returns,** and its `live` argument has three states: unset prefers the bridge and falls back to the session file, true and false force one. The charter says the default becomes live; issue 11 asks that the result say which source was used. `extra` is free-form in the schema.
+
+5. **`apply` is not limited to writes.** It runs any command except `gui` and `mcp`. A read sent through it costs a confirmation and nothing else; deciding per command twice would add a second list to keep in step.
+
+6. **The CLI gains `build_parser()`,** split out of `main()` so the server can classify a command with the CLI's own parser. No behaviour change; closure criterion 3 holds.
+
+Known cost, not a deviation: `push` with `dry_run` carries the destructive annotation like any `push`, so a client that asks its human will ask for the dry run too. A dry run through `run` needs the session in a file.
+
+<!-- Entry-ID: 01M9PT71JAA765ZXP0ZA9VFJQ3 -->
