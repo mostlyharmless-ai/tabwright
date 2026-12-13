@@ -265,3 +265,26 @@ The repeated finding is a scope question, not a defect in what the charter asks 
 `b3ba394` also committed two tool configuration files (`.serena/`) that a review tool had written into the working tree; `8baf6ef` removes them. Generic settings, nothing private. The staged set was not checked before that commit.
 
 <!-- Entry-ID: 01M9PJTM7W6BVJBRQ55KTYYB06 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:21:52Z
+Index: 9
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #14: MCP push override folded on direction…
+
+Spec: implementer-code
+
+Updates agent-usage-stage-1-safety:4 (01M9PH8HW2M4XRC0H6VXQC98YX), "CONFORMANCE — PR #14", and the update that followed it.
+
+**Direction.** On the open finding (the MCP `push` tool had no way to pass the override), Caleb, 2026-12-12: "Fold it now - as you recommend".
+
+**Deviation, now reversed.** Deviation 2 of agent-usage-stage-1-safety:3 (01M9PH6DHFVV6QVX8PFKX8FRSP) said the MCP server would stay untouched in this stage and MCP `push` would gain no override. It now has one: a `replace` argument, default false, forwarded as `--replace`, with the refusal and the override described in the tool's docstring. `acfdcee`. An addition beyond the charter text, made on the direction above. It gives an MCP caller nothing new, because the `run` tool already accepted `--replace`. The destructive annotation for it remains stage 3's work, noted on issue 10.
+
+**Review round 4** (Codex, against `acfdcee`): no findings. The reviewer could not run the socket-based tests in its sandbox; they pass locally and in CI.
+
+**State.** Pull request 14 at `acfdcee`: 42 tests, CI green on Python 3.12 and 3.13, closes issues 3, 4, 5 and 6. Not exercised: the Firefox live bridge; the GUI dialog by hand (covered by a unit test); a reload of the companion on the extensions page.
+
+**Merge:** waits on Caleb's approval of this merge. After it: update the main checkout, reload the companion in the working browser, confirm with `tabwright live status`, then a Closure entry here.
+
+<!-- Entry-ID: 01M9PK9RTGAS5C7JGZ0421HQ0N -->
