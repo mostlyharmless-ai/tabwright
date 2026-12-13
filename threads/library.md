@@ -152,3 +152,26 @@ Pull request 27 merges as is, with the window documented as a known limit in the
 Yes. It is a small, purely additive request, and it makes "touches nothing else" true rather than nearly true. The same request would back the GUI's "Open in browser" and "Deploy window".
 
 <!-- Entry-ID: 01M9Q3NKNBJMRSZC28M47WRJK4 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T07:24:13Z
+Index: 4
+Role: planner
+Type: Decision
+Title: Decision: library plan amended — append-only open in the co…
+
+Spec: planner-architecture
+
+## What is decided
+
+Two amendments to the plan ratified at library:1 (01M9Q2V1AQMQDWEJBA5R4VPRV2):
+
+1. **Append-only open.** The mechanism in library:3 (01M9Q3NKNBJMRSZC28M47WRJK4), "DESIGN NOTE — `open` should append through the companion", is ratified. Its parts (a) to (c) are the design: a companion request `open` that creates windows and touches nothing existing, companion 0.1.4, and a fallback with a warning on an older companion. This lifts library:1's exclusion of extension changes for this request only. It lands in stage B's pull request 27.
+2. **Stage C.** The design in library:2 (01M9Q31GZMF74WJGKZ6ANFYZJE), "Proposed amendment: the library pane becomes a tree, edited by drag and drop", is ratified. Stage B is the command line plus the companion request. Stage C is the GUI library tree with drag and drop, in-place rename, right-click actions and undo, plus the GUI forms "New set from URLs…", "Open in browser" and "Deploy window". Issues 24 and 25 close when stage C lands.
+
+Each pull request merges only on Caleb's approval of that merge. Reloading the companion after stage B is Caleb's step.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13. Asked to approve merging pull request 26, to choose between approving the extension change for an append-only open (recommended) or accepting the gap, and "Do you approve this restaging into stage C?", he answered: "approve merge of PR 26, extension change, and stage C".]
+
+<!-- Entry-ID: 01M9Q4KD74ANAZ8YZ9Q5WMSHP1 -->
