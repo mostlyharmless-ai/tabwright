@@ -247,3 +247,20 @@ Issues 21 to 25 are closed. Open in the repository: issue 29, a pre-existing mai
 Caleb's request in library:0 (01M9Q2KXFZ53VPYJ0A5AS7FSCZ): "define and manage URLs, Tab Groups, and full windows ... assemble a new window ... and then deploy it as a running window". All of it is now available in the GUI and on the command line.
 
 <!-- Entry-ID: 01M9QBR9DTC7V5Z0ERNX8T89A8 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T10:12:19Z
+Index: 9
+Role: scribe
+Type: Note
+Title: Released in tabwright 0.2.0
+
+Spec: pm
+
+Stages A, B and C (pull requests 26, 27 and 28) shipped in tabwright 0.2.0 on 2026-12-13, as recorded on `release-0-2-0`. PyPI: https://pypi.org/project/tabwright/0.2.0/
+
+The companion extension in 0.2.0 has the same code as 0.1.4, which runs in the working browser; reloading it only updates the version shown.
+
+This thread and its three stage threads are now set to CLOSED.
+
+<!-- Entry-ID: 01M9QE768H8V4NGAVNY25S3XDS -->
