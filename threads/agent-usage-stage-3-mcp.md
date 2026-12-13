@@ -104,3 +104,32 @@ Charter: agent-usage-stage-3-mcp:0 (01M9PSZZS6XTX98YC69292R8V5). Recorded as the
 Known cost, not a deviation: `push` with `dry_run` carries the destructive annotation like any `push`, so a client that asks its human will ask for the dry run too. A dry run through `run` needs the session in a file.
 
 <!-- Entry-ID: 01M9PT71JAA765ZXP0ZA9VFJQ3 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:23:24Z
+Index: 4
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #16: read-only run, destructive push and a…
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/16, branch `agent-mcp`, commit `351727b`, against `main` at `12a5138`.
+
+**Implements:** the whole of the text quoted in agent-usage-stage-3-mcp:0 (01M9PSZZS6XTX98YC69292R8V5), "CHARTER — stage 3", ratified by agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG).
+
+**Items covered, by charter sentence:**
+- "`run` becomes read-only: reports, listings, schema, and transforms with no write sink": `mcp_server._why_not_read` and `run`. Issue 10.
+- "Anything that writes to the browser, the profile, the library, a process or an extension goes through `push` or a new write tool, both marked destructive in their MCP annotations": the new `apply` tool; `DESTRUCTIVE` on `push` and `apply`. The `replace` argument carried from stage 1 now sits under that annotation. Issue 10.
+- "`gui` and `mcp` are refused": by `run` and by `apply`.
+- "`snapshot` defaults to live when the bridge is up": `snapshot`, with the fallback to the session file. Issue 11.
+- "The instruction string is written last ... read the schema resource, dry-run then apply, what the guard refuses": the server's `instructions`. Issue 12.
+- "the in-memory MCP client test extended to show `run` refusing each write class named in finding 6": `tests/test_mcp.py::test_run_is_read_only_and_apply_does_the_rest`, fourteen refused calls across the classes, each checked for no side effect.
+
+**Deviations:** agent-usage-stage-3-mcp:3 (01M9PT71JAA765ZXP0ZA9VFJQ3), "DEVIATIONS — six points where the work goes beyond or reads the charter text". No narrowing.
+
+**Not verified:** the refusals against a real browser (deliberately: a defect there would be a real write); how any particular MCP client presents the destructive annotation to its human.
+
+**Merge:** waits on review and on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9PT8ABZ3389KCKSY2YHVNBC -->
