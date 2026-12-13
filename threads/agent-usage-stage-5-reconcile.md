@@ -197,3 +197,29 @@ Spec: implementer-code
 Closure follows once `tabwright live status` in the working browser reports 0.1.3.
 
 <!-- Entry-ID: 01M9PXVF02BWJ6KGAA7CHA0TA2 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:30:10Z
+Index: 7
+Role: implementer
+Type: Closure
+Title: Closure — stage 5, group-preserving reconcile: PR #18 merge…
+
+Spec: implementer-code
+
+Stage 5 is closed against the criteria of agent-usage-stage-5-reconcile:0 (01M9PVXE0MRVQCZJY1HSSZTX8C), "CHARTER — stage 5".
+
+1. **One pull request closing issue 13, CI green.** Pull request 18, squash-merged at the reviewed head `929a035` as `f6b0c62`; 48 tests; issue 13 closed.
+2. **Scripted edits on scratch Brave.** Fourteen single-window edits and four multi-window cases matched the pushed session; no page reloaded; group ids kept except where a group is created by design; the fallback was exercised separately and matched.
+3. **Saved-tab-group store.** 3 orphaned records after fourteen applies, against 200 after five old-style applies.
+4. **Firefox.** Exercised on Firefox 161 over WebDriver BiDi: all fourteen edits matched. Group ids survive there only for groups whose tabs do not move.
+5. **Merged on Caleb's approval.** After he reloaded the companion, `tabwright live status` in the working browser reports companion 0.1.3.
+
+**Review:** four Codex rounds (P2, P2, P1, none). Round 3 was answered by narrowing the mechanism rather than patching, as recorded in the deviations on this thread.
+
+**Left open:** issue 17 (group tabs lack `"kind"` in the JSON), found during this stage and outside it. Atomicity on failure was never tested, in this stage or before it.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. Asked "Do you approve merging pull request 18?", with the steps to follow a yes set out (update the main checkout; he reloads the companion; `tabwright live status` confirms 0.1.3; then the stage closes), he answered "approve merge of PR 18". After the merge: "reloaded the extension".]
+
+<!-- Entry-ID: 01M9PY2JHAMTJBE69A263A3J5W -->
