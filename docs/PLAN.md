@@ -161,7 +161,12 @@ of tabs whose URL exists nowhere else).
    sessions. "Open in browser" and "Deploy window" use the companion's `open` request; an
    older companion gets a message to reload, not a fallback. Tests drive the drop handlers
    directly, since synthesized drag events are not reliable offscreen; a real drag by
-   hand is part of the stage's closure.
+   hand is part of the stage's closure. Review drove two class-level rules: the pane
+   writes a file only if its bytes are what it last read (an outside change refuses the
+   edit and re-reads), with multi-file edits and undo all-or-nothing; and `from_dict`
+   checks each field's type (`model.FIELD_TYPES`), so a malformed file is unreadable, not
+   a crash. A fixed-seed fuzz test corrupts sets and requires the listing and the pane
+   never to raise.
 
 ## Open verifications
 

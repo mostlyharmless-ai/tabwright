@@ -5,7 +5,11 @@
 - GUI library pane is a tree of every set's windows, groups and tabs, edited by drag and
   drop (within the library, from the main tree, into the main tree), rename in place,
   right-click actions (Open in browser, Duplicate, Colour, Rename, Delete, New set from
-  URLs…) and undo. The main tree's window menu gains Deploy window.
+  URLs…) and undo. The main tree's window menu gains Deploy window. The pane edits a set
+  only if its file is unchanged since the pane read it, so a change made by the CLI or an
+  agent is never overwritten; a failed edit or undo leaves every file as it was.
+- Reading model JSON checks every field's type against the schema; a malformed file is
+  reported as unreadable instead of failing later.
 
 - `open NAME...` opens named sets as a new window (or one each with `--separate`) in the
   running browser, adding to it and changing nothing else; `--dry-run` shows what opens.
