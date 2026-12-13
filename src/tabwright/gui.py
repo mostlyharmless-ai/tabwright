@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
-    QListWidget,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -34,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from tabwright import adapters, library, live, model, tools
 from tabwright.adapters import snss
+from tabwright.gui_library import LibraryTree, dest_list
 from tabwright.model import Group, Node, Session, Tab, Window
 
 NODE = Qt.ItemDataRole.UserRole
@@ -89,7 +89,9 @@ class Tree(QTreeWidget):
         self.headerItem().setToolTip(0, "Window, group or tab; groups are drawn in their colour.")
         self.headerItem().setToolTip(1, "The tab's URL.")
         self.setColumnWidth(0, 420)
-        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        # DragDrop rather than InternalMove, so sets can be dragged in from the library pane
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.win.context_menu)
@@ -108,6 +110,11 @@ class Tree(QTreeWidget):
             target = parent_item.data(0, NODE) if parent_item else None
             siblings = parent_item if parent_item else self.invisibleRootItem()
             index = siblings.indexOfChild(target_item) + (1 if pos == D.BelowItem else 0)
+        if event.source() is not self:
+            event.ignore()
+            if event.source() is self.win.lib:
+                self.win.insert_copies(self.win.lib.selected_copies(), target, index)
+            return
         nodes = [it.data(0, NODE) for it in self.selectedItems()]
         ok = 0
         for node in nodes:
@@ -255,36 +262,25 @@ class MainWindow(QMainWindow):
         left.addWidget(self.report)
         left.setSizes([600, 200])
 
-        self.lib = QListWidget()
-        self.lib.setToolTip(
-            "Named sets saved as plain JSON under $XDG_DATA_HOME/tabwright/library, as templates:\n"
-            "no browser ids are kept, so loading and applying a set opens copies.\n"
-            "A set is a whole session, a window, a group or a single tab; compose new sessions from them."
-        )
+        self.lib = LibraryTree(self.status, self.selected_nodes, self.open_windows)
         lib_box = QVBoxLayout()
-        lib_box.addWidget(QLabel("Library"))
         lib_box.addWidget(self.lib)
         for text, slot, tip in [
             (
                 "Save selected as…",
                 self.lib_save,
-                "Save the selected tree node (or the whole session when nothing is selected) as a named set.",
-            ),
-            (
-                "Load into selected",
-                self.lib_load,
                 (
-                    "Insert the highlighted library set into the selected window or group\n"
-                    "(a saved window or session becomes new windows)."
+                    "Save the selected tree node (or the whole session when nothing is selected) as a named set.\n"
+                    "Dragging from the tree onto empty library space does the same."
                 ),
             ),
-            ("Rename", self.lib_rename, "Rename the highlighted library set."),
+            ("New set from URLs…", self.lib.new_from_urls, "Make a group or window set from pasted URLs."),
+            ("Undo", self.lib.undo, "Undo the last library edit (Ctrl+Z in the library pane)."),
             (
                 "Refresh",
-                self.refresh_lib,
+                lambda: self.lib.refresh(force=True),
                 "Re-read the library folder (it is also re-read whenever it changes).",
             ),
-            ("Delete", self.lib_delete, "Delete the highlighted library set from disk."),
         ]:
             b = QPushButton(text)
             b.clicked.connect(slot)
@@ -320,8 +316,7 @@ class MainWindow(QMainWindow):
         )
 
     def poll(self):
-        if library.signature() != getattr(self, "lib_sig", None):  # written by the CLI, an agent, or by hand
-            self.refresh_lib()
+        self.lib.refresh()  # re-reads only when the folder changed (the CLI, an agent, by hand)
         pids = adapters.get(self.browser.currentText()).pids(self.browser.currentText(), self.data_dir)
         bridge = " + bridge" if live.socket_path(self.browser.currentText(), self.data_dir).exists() else ""
         self.running.setText(f"● running ({len(pids)}){bridge}" if pids else "○ stopped")
@@ -525,6 +520,13 @@ class MainWindow(QMainWindow):
                 menu.addAction("Group selected tabs…", lambda: self.group_tabs(nodes)).setToolTip(
                     "Put the selected tabs into a new group at the position of the first one."
                 )
+            if kind == "window" and len(nodes) == 1:
+                menu.addAction(
+                    "Deploy window", lambda: self.open_windows([library.template(nodes[0])])
+                ).setToolTip(
+                    "Open a copy of this window in the running browser, as a new window.\n"
+                    "Only this window is sent; nothing else in the browser changes, and the tree is not applied."
+                )
         menu.addAction("New window", self.new_window).setToolTip("Add an empty window at the end.")
         if kinds <= {"tab", "group"}:
             menu.addAction("Colour…", lambda: self.color_nodes(nodes)).setToolTip(
@@ -616,77 +618,46 @@ class MainWindow(QMainWindow):
         self.rebuild()
 
     # ------------------------------------------------------------ library
-    def refresh_lib(self):
-        keep = self.lib_selected()
-        sig, entries = library.signature(), library.names()  # read fully before touching the pane
-        self.lib_sig = sig
-        self.lib.clear()
-        for name, kind in entries:
-            self.lib.addItem(f"{name}  ({kind})")
-            if name == keep:
-                self.lib.setCurrentRow(self.lib.count() - 1)
-
-    def lib_selected(self) -> str | None:
-        it = self.lib.currentItem()
-        return it.text().rsplit("  (", 1)[0] if it else None
-
     def lib_save(self):
         nodes = self.selected_nodes()
         node = nodes[0] if len(nodes) == 1 else self.session
         name, ok = QInputDialog.getText(self, "Save as", f"Name for this {model.KINDS[type(node)]}")
-        if ok and name:
-            if library.exists(name) and (
-                QMessageBox.question(self, "Replace", f"A saved set named {name!r} exists. Replace it?")
-                != QMessageBox.StandardButton.Yes
-            ):
-                return
-            library.save(name, node, force=True)
-            self.refresh_lib()
+        if ok and name and self.lib.new_set(name, library.template(node)):
             self.status(f"saved {name}")
 
-    def lib_load(self):
-        name = self.lib_selected()
-        if not name:
+    def insert_copies(self, copies: list[Node], target: Node | None, index: int):
+        """Drop library copies into the tree: windows and sessions become windows; a group or tab
+        dropped on empty space gets a window of its own."""
+        done = 0
+        for c in copies:
+            if isinstance(c, Session):
+                self.session.windows.extend(c.windows)
+            elif target is None:
+                w = c if isinstance(c, Window) else Window(items=[c])
+                self.session.windows.insert(max(0, min(index, len(self.session.windows))), w)
+                index += 1
+            elif (dest := dest_list(c, target)) is not None:
+                dest.insert(max(0, min(index, len(dest))), c)
+                index += 1
+            else:
+                continue
+            done += 1
+        if done:
+            self.rebuild()
+        else:
+            self.status("cannot put that there")
+
+    def open_windows(self, windows: list[Window]):
+        """Open windows in the running browser through the companion; nothing else changes."""
+        try:
+            r = live.open_windows(windows, self.browser.currentText(), self.data_dir)
+        except SystemExit as e:
+            msg = str(e)
+            if "unknown op open" in msg:
+                msg = "the companion predates Open in browser (0.1.4): reload the extension"
+            self.status(msg)
             return
-        node = library.load(name)
-        sel = self.selected_nodes()
-        target = sel[0] if sel else None
-        if isinstance(node, Session):
-            self.session.windows.extend(node.windows)
-        elif isinstance(node, Window) or target is None:
-            self.session.windows.append(node if isinstance(node, Window) else Window(items=[node]))
-        elif not move_node_into(node, target):
-            self.status(f"cannot load a {model.KINDS[type(node)]} into a {model.KINDS[type(target)]}")
-            return
-        self.rebuild()
-
-    def lib_rename(self):
-        old = self.lib_selected()
-        if old:
-            new, ok = QInputDialog.getText(self, "Rename", "New name", text=old)
-            if ok and new:
-                library.rename(old, new)
-                self.refresh_lib()
-
-    def lib_delete(self):
-        name = self.lib_selected()
-        if (
-            name
-            and QMessageBox.question(self, "Delete", f"Delete saved set {name!r}?")
-            == QMessageBox.StandardButton.Yes
-        ):
-            library.delete(name)
-            self.refresh_lib()
-
-
-def move_node_into(node: Node, target: Node) -> bool:
-    if isinstance(target, Window) and isinstance(node, (Group, Tab)):
-        target.items.append(node)
-    elif isinstance(target, Group) and isinstance(node, Tab):
-        target.tabs.append(node)
-    else:
-        return False
-    return True
+        self.status(f"opened {len(r['windows'])} window(s), {r['tabs']} tab(s), {r['groups']} group(s)")
 
 
 def main(argv=None) -> int:

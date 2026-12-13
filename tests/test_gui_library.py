@@ -1,0 +1,194 @@
+import os
+
+import pytest
+
+pytest.importorskip("PySide6")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QDialog, QInputDialog, QMessageBox
+
+from tabwright import library, model
+from tabwright.gui import MainWindow
+from tabwright.gui_library import NODE, SET, NewSetDialog
+from tests.test_cli import _named
+
+ON = QAbstractItemView.DropIndicatorPosition.OnItem
+
+
+@pytest.fixture
+def win(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    return MainWindow()
+
+
+def rows(w):
+    return {
+        w.lib.topLevelItem(i).data(0, SET): w.lib.topLevelItem(i) for i in range(w.lib.topLevelItemCount())
+    }
+
+
+def find(w, set_name, text):
+    return next(it for it in w.lib.items() if it.data(0, SET) == set_name and it.text(0) == text)
+
+
+def disk(name):
+    return model.loads((library.library_dir() / f"{name}.json").read_text())
+
+
+def test_tree_shows_hierarchy_and_follows_the_folder(win):
+    w = win
+    assert w.lib.topLevelItemCount() == 0
+    library.save("all", _named())  # written behind the GUI's back
+    library.save("work", _named().windows[0].items[1])
+    w.poll()
+    r = rows(w)
+    assert set(r) == {"all", "work"} and r["work"].text(1) == "(group)"
+    assert [r["all"].child(i).text(0) for i in range(2)] == ["Window 0", "Window 1"]
+    assert [r["work"].child(i).text(0) for i in range(2)] == ["repo", "CI"]
+    r["all"].setExpanded(True)
+    r["work"].setSelected(True)
+    library.save("more", _named().windows[1])
+    w.poll()
+    r = rows(w)
+    assert r["all"].isExpanded() and r["work"].isSelected() and len(r) == 3  # kept across a refresh
+    (library.library_dir() / "broken.json").write_text("{not json")
+    w.poll()
+    assert rows(w)["broken"].text(1) == "(unreadable)" and len(rows(w)) == 4
+
+
+def test_drag_within_moves_and_writes_both_sets_and_undo_restores(win):
+    w = win
+    library.save("work", _named().windows[0].items[1])  # group: repo, CI
+    library.save("docs", _named().windows[1])  # window: [Docs group: B, x]
+    w.lib.refresh(force=True)
+    ci = find(w, "work", "CI")
+    docs_group = find(w, "docs", "Docs")
+    target, tset, index = w.lib.target_at(docs_group, ON)
+    w.lib.move_within([(ci.data(0, NODE), "work")], target, tset, index)
+    assert [t.url for t in disk("work").tabs] == ["https://git.example/org/repo"]
+    assert [t.url for t in disk("docs").items[0].tabs][-1] == "https://ci.example/"
+    # a group cannot go inside a group: refused, nothing written
+    before = (library.library_dir() / "docs.json").read_text()
+    w.lib.move_within(
+        [(find(w, "docs", "Docs").data(0, NODE), "docs")], rows(w)["work"].data(0, NODE), "work", 0
+    )
+    assert (library.library_dir() / "docs.json").read_text() == before
+    w.lib.undo()
+    assert [t.url for t in disk("work").tabs] == ["https://git.example/org/repo", "https://ci.example/"]
+    assert len(disk("docs").items[0].tabs) == 2
+
+
+def test_drag_from_main_tree_makes_or_fills_a_set(win, monkeypatch):
+    w = win
+    s = _named()
+    for t in s.tabs():
+        t.extra["tabId"] = id(t)  # as if loaded through the bridge
+    w.set_session(s, "test")
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("from-tree", True))
+    w.lib.copy_in([s.windows[0].items[1]], None, None, 0)  # onto empty space: a new set
+    g = disk("from-tree")
+    assert g.title == "work" and all(not t.extra for t in g.tabs)  # a template copy
+    w.lib.copy_in([s.windows[0].items[0]], rows(w)["from-tree"].data(0, NODE), "from-tree", 0)  # onto the set
+    assert [t.title for t in disk("from-tree").tabs] == ["Inbox", "repo", "CI"]
+    assert s.windows[0].items[0].title == "Inbox"  # the tree keeps its own tab: a copy went in
+    w.lib.undo()
+    assert [t.title for t in disk("from-tree").tabs] == ["repo", "CI"]
+    w.lib.undo()
+    assert not library.exists("from-tree")
+
+
+def test_drag_into_main_tree_inserts_copies(win):
+    w = win
+    library.save("work", _named().windows[0].items[1])
+    w.lib.refresh(force=True)
+    w.set_session(_named(), "test")
+    find(w, "work", "repo").setSelected(True)
+    group = w.session.windows[1].items[0]
+    w.insert_copies(w.lib.selected_copies(), group, 0)
+    assert group.tabs[0].url == "https://git.example/org/repo"
+    w.lib.clearSelection()
+    rows(w)["work"].setSelected(True)
+    w.insert_copies(w.lib.selected_copies(), None, 0)  # a group on empty space gets a window
+    assert len(w.session.windows) == 3
+    assert disk("work").title == "work"  # the library is untouched
+
+
+def test_rename_in_place_delete_and_undo(win):
+    w = win
+    library.save("work", _named().windows[0].items[1])
+    library.save("all", _named())
+    w.lib.refresh(force=True)
+    rows(w)["work"].setText(0, "renamed")
+    assert library.exists("renamed") and not library.exists("work")
+    rows(w)["renamed"].setText(0, "all")  # taken: refused
+    assert library.exists("renamed")
+    find(w, "all", "Docs").setText(0, "Documentation")
+    assert disk("all").windows[1].items[0].title == "Documentation"
+    w.lib.undo()
+    assert disk("all").windows[1].items[0].title == "Docs"
+    w.lib.undo()
+    assert library.exists("work") and not library.exists("renamed")
+    w.lib.clearSelection()
+    find(w, "all", "Late").setSelected(True)
+    rows(w)["work"].setSelected(True)
+    w.lib.delete_selected()
+    assert not library.exists("work") and "https://a.example/late" not in [t.url for t in disk("all").tabs()]
+    w.lib.undo()
+    assert library.exists("work") and "https://a.example/late" in [t.url for t in disk("all").tabs()]
+
+
+def test_new_set_from_urls_dialog(win):
+    d = NewSetDialog(win)
+    d.name.setText("news")
+    d.urls.setPlainText("https://a/\n\n  https://b/ ")
+    d.color.setCurrentText("red")
+    g = d.node()
+    assert (g.title, g.color, [t.url for t in g.tabs]) == ("news", "red", ["https://a/", "https://b/"])
+    d.kind.setCurrentText("window")
+    assert isinstance(d.node(), model.Window) and not d.title.isEnabled()
+    d.urls.setPlainText("")
+    assert d.node() is None
+    assert QDialog  # imported for the dialog type
+
+
+def test_open_in_browser_and_deploy_window_send_copies(win, monkeypatch):
+    w = win
+    sent = []
+    monkeypatch.setattr(
+        "tabwright.live.open_windows",
+        lambda ws, b, d: sent.append(ws) or {"windows": [1] * len(ws), "tabs": 0, "groups": 0},
+    )
+    library.save("work", _named().windows[0].items[1])
+    library.save("all", _named())
+    w.lib.refresh(force=True)
+    w.lib.open_in_browser(rows(w)["work"].data(0, NODE))
+    assert len(sent[-1]) == 1 and sent[-1][0].items[0].title == "work"  # a group opens as a window
+    w.lib.open_in_browser(rows(w)["all"].data(0, NODE))
+    assert len(sent[-1]) == 2  # a session opens its windows
+    s = _named()
+    s.windows[0].items[0].extra["tabId"] = 5
+    w.set_session(s, "test")
+    w.open_windows([library.template(s.windows[0])])  # what Deploy window sends
+    assert sent[-1][0].items[0].extra == {}  # a copy, never a live tab id
+
+    def old(*a):
+        raise SystemExit("browser refused open: unknown op open")
+
+    monkeypatch.setattr("tabwright.live.open_windows", old)
+    shown = []
+    monkeypatch.setattr(w, "status", shown.append)
+    w.open_windows([model.Window()])
+    assert "reload the extension" in shown[-1]
+
+
+def test_save_selected_asks_before_replacing(win, monkeypatch):
+    w = win
+    library.save("taken", _named().windows[1])
+    w.lib.refresh(force=True)
+    w.set_session(_named(), "test")
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("taken", True))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
+    w.lib_save()
+    assert isinstance(disk("taken"), model.Window)  # not replaced

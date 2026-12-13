@@ -153,6 +153,16 @@ of tabs whose URL exists nowhere else).
    the companion asks it not to; that is the only change seen to an existing window.
    `new-set` makes a group or window set from URLs.
 
+13. **Library tree** (2026-12-13, library stage C): `gui_library.LibraryTree` replaces the
+   list. The set files are the model: a drop or rename edits the loaded set, writes it
+   with `library.save(force=True)`, and records the files' previous contents as one undo
+   step; Qt never moves items itself (every drop is ignored and the pane re-read). Nesting
+   rules are `dest_list`: tabs into groups or windows, groups into windows, windows into
+   sessions. "Open in browser" and "Deploy window" use the companion's `open` request; an
+   older companion gets a message to reload, not a fallback. Tests drive the drop handlers
+   directly, since synthesized drag events are not reliable offscreen; a real drag by
+   hand is part of the stage's closure.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default

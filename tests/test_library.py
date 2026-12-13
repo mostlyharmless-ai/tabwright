@@ -88,39 +88,3 @@ def test_save_refuses_to_replace_without_force(tmp_path, capsys):
     assert library.load("work").title == "work"
     cli.main(["save", "-f", str(f), "work", "w1/group:docs", "--force"])
     assert library.load("work").title == "Docs"
-
-
-def test_gui_library_pane_follows_the_folder(lib, monkeypatch):
-    pytest.importorskip("PySide6")
-    import os
-
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication, QMessageBox
-
-    from tabwright.gui import MainWindow
-
-    QApplication.instance() or QApplication([])
-    w = MainWindow()
-    assert w.lib.count() == 0
-    library.save("from-cli", _named().windows[0].items[1])  # written behind the GUI's back
-    w.poll()
-    assert [w.lib.item(i).text() for i in range(w.lib.count())] == ["from-cli  (group)"]
-    w.lib.setCurrentRow(0)
-    library.save("another", _named().windows[1])
-    w.poll()
-    assert w.lib_selected() == "from-cli" and w.lib.count() == 2  # selection kept across a refresh
-
-    # a malformed file is listed as unreadable; the rest of the pane survives
-    (lib / "broken.json").write_text("{not json")
-    w.poll()
-    assert w.lib.count() == 3 and "broken  (unreadable)" in [w.lib.item(i).text() for i in range(3)]
-
-    # Save selected as… over an existing name asks; "No" leaves the set alone
-    asked = []
-    monkeypatch.setattr("PySide6.QtWidgets.QInputDialog.getText", lambda *a, **k: ("from-cli", True))
-    monkeypatch.setattr(
-        QMessageBox, "question", lambda *a: asked.append(a[2]) or QMessageBox.StandardButton.No
-    )
-    w.set_session(_named(), "test")
-    w.lib_save()
-    assert asked and "Replace it?" in asked[0] and library.load("from-cli").title == "work"
