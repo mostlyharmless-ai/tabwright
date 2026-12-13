@@ -48,3 +48,16 @@ And its verification sentence: "Steps 1 and 3: unit tests; no browser involved."
 4. Merged on Caleb's approval of that merge, then a Closure entry here and a stage-closure note on the spine.
 
 <!-- Entry-ID: 01M9PKMSV0A9EXMQQKYW4EMQTJ -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:28:12Z
+Index: 1
+Role: scribe
+Type: Note
+Title: Conformance ledger seed
+
+Spec: planner-architecture
+
+Entries below this one whose titles begin "CONFORMANCE —" form this stage's conformance ledger: one per pull request, posted when the pull request opens, stating the charter text it implements, the items it covers and its deviations, and updated at merge. A deviation gets its own entry at the moment it appears and is cited from the conformance entry.
+
+<!-- Entry-ID: 01M9PKNBTARF0W1KKYD1T7P3J3 -->
