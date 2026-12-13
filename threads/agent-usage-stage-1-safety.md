@@ -47,3 +47,16 @@ From agent-usage:3 (01M9PF2K6XT0J8Y1H803CAPMWN), "Plan as it stands after the de
 4. Merged on Caleb's approval of that merge, then a Closure entry here and a stage-closure note on the spine.
 
 <!-- Entry-ID: 01M9PH4WP1M01XJ4NZY3CNYG50 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:44:30Z
+Index: 1
+Role: scribe
+Type: Note
+Title: Conformance ledger seed
+
+Spec: planner-architecture
+
+Entries below this one whose titles begin "CONFORMANCE —" form this stage's conformance ledger: one per pull request, posted when the pull request opens, stating the charter text it implements, the items it covers and its deviations, and updated at merge. A deviation gets its own entry at the moment it appears and is cited from the conformance entry.
+
+<!-- Entry-ID: 01M9PH5B4PC8MZ80QYPM9C3JM8 -->
