@@ -488,3 +488,18 @@ Stage 5 is closed: agent-usage-stage-5-reconcile:7 (01M9PY2JHAMTJBE69A263A3J5W).
 Issues 3 to 13 are closed. Open: issue 17, outside the plan. Not done by design: registering the MCP server in any client, and the guidance text proposed in agent-usage:0 (01M9PEGJRNWVQW18V9DRZ2D9EC); both are Caleb's. That proposal's line "`--dry-run` first, show the diff" now describes real behaviour.
 
 <!-- Entry-ID: 01M9PY33P2EJ6A3AGCJ89N8DZY -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:39:00Z
+Index: 16
+Role: scribe
+Type: Note
+Title: Issue 17 fixed (PR 19); no open issues remain
+
+Spec: planner-architecture
+
+Issue 17, found during stage 5 and fixed on Caleb's direction outside the five stages, is closed: agent-usage-issue-17-tab-kind (Closure entry there); pull request 19 merged as `dcc4193`. Tabs inside a group now carry `"kind": "tab"` in the JSON; older files still load.
+
+The repository has no open issues. Still Caleb's: registering the MCP server in a client; the guidance text proposed in agent-usage:0 (01M9PEGJRNWVQW18V9DRZ2D9EC); whether the model schema gets a version field.
+
+<!-- Entry-ID: 01M9PYJQFTS07PN2TNXF1R2YN0 -->
