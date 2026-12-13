@@ -133,3 +133,24 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/16, branch `ag
 **Merge:** waits on review and on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9PT8ABZ3389KCKSY2YHVNBC -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:30:03Z
+Index: 5
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #16 after two review rounds: merge candida…
+
+Spec: implementer-code
+
+Updates the entry "CONFORMANCE — PR #16" on this thread. Written by a different model from the earlier entries in this stage (the session's model was changed to claude-opus-5-5 by Caleb); the work and its record are continuous.
+
+**Review round 1** (Codex, against `351727b`): one P2, no P1. `apply(["--", "gui"])` bypassed the block on blocking commands because the check read the first raw argument. A local correction at the cited site, no new mechanism: both tools now classify the command with the CLI's own parser. Fixed in `4e731ea`, with tests for `-- gui` and `-- mcp` on both tools. This serves the charter's sentence "`gui` and `mcp` are refused" (agent-usage-stage-3-mcp:0, 01M9PSZZS6XTX98YC69292R8V5).
+
+**Review round 2** (Codex, against `4e731ea`): no findings. The reviewer could not run the socket-based tests in its sandbox; the suite (47) passes locally and in CI.
+
+**State.** Pull request 16 at `4e731ea`, CI green on Python 3.12 and 3.13, closes issues 10, 11 and 12. Deviations as recorded in agent-usage-stage-3-mcp:3 (01M9PT71JAA765ZXP0ZA9VFJQ3); none added in review.
+
+**Merge:** waits on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9PTMFBP33M1KXH5N571WDY2 -->
