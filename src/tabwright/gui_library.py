@@ -205,13 +205,16 @@ class LibraryTree(QTreeWidget):
             return
         names, sets, loaded = [], {}, {}  # read fully, from the same bytes, before touching the pane
         for p in sorted(library.library_dir().glob("*.json")):
-            data = _bytes(p)
+            try:
+                data = _bytes(p)
+            except OSError:  # no permission, or the like: listed, not fatal to the rest
+                data = b""
             if data is None:
                 continue
             try:
                 node = library.template(model.loads(data.decode()))
                 kind = model.KINDS[type(node)]
-            except ValueError:  # bad JSON, bad shape, a newer version, or not UTF-8
+            except ValueError:  # bad JSON, bad shape, a newer version, not UTF-8, or not readable
                 node, kind = None, "unreadable"
             names.append((p.stem, kind))
             sets[p.stem], loaded[p.stem] = node, data
@@ -313,6 +316,14 @@ class LibraryTree(QTreeWidget):
     def write(self, names: list[str], deleted: list[str] = (), created: list[str] = (), replace=()) -> bool:
         """Save the named sets (and remove or create files) as one undo step, only if none of them
         changed on disk since the pane read them; otherwise refuse, re-read and say which."""
+        try:
+            return self._write(names, deleted, created, replace)
+        except OSError as e:  # a file we cannot read cannot be checked or kept for undo
+            self.status(f"not changed: cannot read {Path(e.filename or '').name}: {e.strerror}")
+            self.refresh(force=True)
+            return False
+
+    def _write(self, names, deleted, created, replace) -> bool:
         changed = self.stale([*names, *deleted], created, replace)
         if changed:
             self.status(f"not saved: {', '.join(changed)} changed outside the GUI; the library was re-read")

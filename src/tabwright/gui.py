@@ -651,8 +651,10 @@ class MainWindow(QMainWindow):
         dropped on empty space gets a window of its own."""
         done = 0
         for c in copies:
-            if isinstance(c, Session):
-                self.session.windows.extend(c.windows)
+            if isinstance(c, Session):  # its windows go where it was dropped, in order
+                at = max(0, min(index, len(self.session.windows)))
+                self.session.windows[at:at] = c.windows
+                index = at + len(c.windows)
             elif target is None:
                 w = c if isinstance(c, Window) else Window(items=[c])
                 self.session.windows.insert(max(0, min(index, len(self.session.windows))), w)

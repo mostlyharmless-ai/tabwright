@@ -353,3 +353,37 @@ def test_the_context_menu_holds_the_pane(win, monkeypatch):
     monkeypatch.setattr(w.lib, "show_menu", lambda m, pos: held.append(w.lib.busy))
     w.lib.menu(w.lib.visualItemRect(rows(w)["docs"]).center())
     assert held == [1]  # a poll while the menu is open does not re-read
+
+
+def test_a_set_without_read_permission_is_listed_and_not_fatal(win, monkeypatch):
+    w = win
+    library.save("fine", _named().windows[1])
+    locked = library.library_dir() / "locked.json"
+    locked.write_text("{}")
+    real = type(locked).read_bytes
+
+    def denied(self):
+        if self.name == "locked.json":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(type(locked), "read_bytes", denied)
+    w.lib.refresh(force=True)
+    assert rows(w)["locked"].text(1) == "(unreadable)" and rows(w)["fine"].text(1) == "(window)"
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    rows(w)["locked"].setSelected(True)
+    w.lib.delete_selected()  # cannot be snapshotted for undo: refused with a reason, no crash
+    assert locked.exists() and "cannot read locked.json" in shown[-1]
+
+
+def test_a_session_set_dropped_between_windows_lands_there(win):
+    w = win
+    library.save("all", _named())  # two windows
+    w.lib.refresh(force=True)
+    s = _named()
+    w.set_session(s, "test")
+    first = s.windows[0]
+    rows(w)["all"].setSelected(True)
+    w.insert_copies(w.lib.selected_copies(), None, 0)  # dropped before Window 0
+    assert len(w.session.windows) == 4 and w.session.windows[2] is first
