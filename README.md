@@ -53,6 +53,8 @@ The core has no dependencies. `PySide6` is only for `tabwright gui`, `mcp` only 
 ```sh
 tabwright list -b brave --tabs                  # tree of the profile's newest session
 tabwright list --live --tabs                    # the running browser, via the companion
+tabwright list --live group:work                # one group, by its title
+tabwright find --live github.com/acme           # where is this open? every match with its path
 tabwright dedupe --live --dry-run               # what would change; nothing written
 tabwright dedupe --live --apply                 # do it, live
 tabwright save work w0/g2                       # save a group as a named set
@@ -69,7 +71,16 @@ tabwright start -b brave                        # browser offers to restore the 
 ```
 
 Node paths: `w0` window, `w0/g2` item 2 of window 0 (a group), `w0/g2/t1` tab in a
-group, `w0/t5` fifth tab of the window counting through groups.
+group, `w0/t5` fifth tab of the window counting through groups. Every line of `list`
+starts with the path of its node.
+
+Selectors work wherever a path does: `group:TITLE` (the exact title, case-insensitive)
+and `tab:TEXT` (a substring of the URL or title, case-insensitive; it runs to the end of
+the path, so TEXT may contain slashes). Narrow one with a prefix (`w1/group:TITLE`,
+`w0/g2/tab:TEXT`) or combine them (`group:TITLE/tab:TEXT`, `group:TITLE/t2`). A selector
+must match exactly one node; none or several is exit 1 with the candidates and their
+paths, never a silent first match. `list PATH` shows just that node, and with `--json`
+prints it in the model shape for its kind.
 
 Every command that produces a session accepts `--json`, `--out FILE` (the browser's
 native format), `--apply` (into the stopped browser's profile), `--live --apply` (into
@@ -82,6 +93,7 @@ session) and refuses scopes it does not apply to. `tabwright tools` lists them.
 
 | Tool | Kind | Scopes |
 |---|---|---|
+| `find TEXT` | report | session, window, group |
 | `find-duplicates` | report | session, window, group |
 | `stats` | report | session, window, group |
 | `export --format md\|urls` | report | session, window, group, tab |
@@ -94,6 +106,8 @@ session) and refuses scopes it does not apply to. `tabwright tools` lists them.
 | `drop PATH [--rescue-to W]` | transform | window, group, tab |
 
 ```sh
+tabwright find docs.python.org --json           # path, window, group, title, url per match
+tabwright export group:reading --format urls    # a group's URLs, by its title
 tabwright find-duplicates w2 --json
 tabwright dedupe w2 --dry-run                   # shows what would change, writes nothing
 tabwright check-urls w0/g3                      # dead and redirected URLs in one group

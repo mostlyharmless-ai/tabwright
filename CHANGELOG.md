@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `find TEXT [PATH]`: every tab whose URL or title contains TEXT, with its path, window and
+  group; `--json` for data.
+- `list [PATH]` shows one window, group or tab; with `--json` it prints that node. `list
+  --json` with no path is unchanged.
+- Selectors wherever a path is accepted: `group:TITLE`, `tab:TEXT`, with an optional path
+  prefix. Exactly one match resolves; otherwise exit 1 listing the candidates.
+- The text listing starts every line with the node's full path, tabs included.
+
 - Live apply refuses to close a tab the session never saw (opened since the snapshot, or
   any open tab when the session was not read live); `--replace` overrides (`replace` on the
   MCP `push` tool). The GUI asks.

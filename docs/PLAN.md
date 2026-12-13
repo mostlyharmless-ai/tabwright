@@ -89,6 +89,14 @@ of tabs whose URL exists nowhere else).
    version (and it closed the app-window tab), so `live status` tests a flag the script
    itself reports, and the reload is done on the extensions page.
 
+6. **Narrow reads and names** (2026-12-12): `model.walk` yields every node with its
+   canonical path; `model.find` resolves `group:TITLE` and `tab:TEXT` selectors (exactly one
+   match or exit 1 with candidates), so every command that takes a path takes a name; `find`
+   in the tool registry; `list [PATH]`; full paths on every line of the text listing. Tools
+   now receive the session as well as the scope node, and a tool option may be positional.
+   `list --json` without a path is byte-identical (tested). Against a live session of about
+   600 tabs: one group by title is under 1 KB where the full listing is 75 KB.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default
