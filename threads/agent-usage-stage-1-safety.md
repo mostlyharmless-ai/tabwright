@@ -79,3 +79,26 @@ Spec: planner-architecture
 **Reserved:** nothing. Stages 2 to 4 are not open.
 
 <!-- Entry-ID: 01M9PH658WYNPMW8KZ2E7XBZN0 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:45:05Z
+Index: 3
+Role: implementer
+Type: Note
+Title: DEVIATIONS — three additions beyond the charter text, and o…
+
+Spec: implementer-code
+
+Recorded as they stand in the work about to be opened as a pull request. Charter: agent-usage-stage-1-safety:0 (01M9PH4WP1M01XJ4NZY3CNYG50).
+
+1. **The GUI can override the guard after asking.** The charter says apply refuses unless an explicit `--replace` is given. The guard lives in `live.apply`, which the GUI's "Apply (bridge)" also calls, and the GUI has no flags. On a refusal the GUI now shows the refusal text and asks "Close them and apply anyway?"; yes retries with replace. Without this, a tree loaded from a file or a named set could never be applied from the GUI, which worked before. The question is the GUI's form of the explicit `--replace`.
+
+2. **The guard also covers the MCP `push` tool, which gains no override.** A consequence of placing the guard in `live.apply`. The MCP server is untouched in this stage, so an MCP live push of a session that was not read live is now refused with no way to force it. That is the safe direction, and the MCP surface is stage 3's subject.
+
+3. **`/.local/` added to `.gitignore`.** Not in the charter. It keeps the local conformance drafts the branch gate reads out of the repository.
+
+4. **Sequence.** The code and its scratch-profile verification were done before the ratification was recorded and before this charter was posted, in an uncommitted clone, while the Decision write was awaiting Caleb's approval. No branch, commit or pull request preceded the charter.
+
+Narrowing, none: every sentence of the charter's quoted text is implemented. The refusal message words the reason differently from the charter's example sentence and gives the count of tabs, as the charter asks.
+
+<!-- Entry-ID: 01M9PH6DHFVV6QVX8PFKX8FRSP -->
