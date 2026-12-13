@@ -108,6 +108,8 @@ def from_dict(d: dict) -> Node:
             f"written by a newer tabwright (schema_version {version}; this one reads up to {SCHEMA_VERSION})"
         )
     kind = d.pop("kind", "tab" if "url" in d else None)
+    if not isinstance(kind, (str, type(None))):
+        raise ValueError(f"kind must be text, not {type(kind).__name__}")  # noqa: TRY004 - one error type for a bad file
     for key, want in FIELD_TYPES.get(kind, {}).items():
         if key in d and not isinstance(d[key], want):
             raise ValueError(f"a {kind}'s {key} has the wrong type ({type(d[key]).__name__})")

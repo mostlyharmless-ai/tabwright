@@ -82,7 +82,7 @@ def names() -> list[tuple[str, str]]:
             kind = model.loads(p.read_text()).__class__.__name__.lower()
         except FileNotFoundError:  # removed or renamed by another process mid-scan
             continue
-        except (OSError, ValueError):  # half-written, hand-edited, or from a newer tabwright
+        except (OSError, ValueError, TypeError):  # half-written, hand-edited, or from a newer tabwright
             kind = "unreadable"
         out.append((p.stem, kind))
     return out

@@ -460,3 +460,42 @@ def test_a_set_with_a_wrongly_typed_field_is_listed_unreadable(win):
     (library.library_dir() / "numeric-title.json").write_text(bad)
     w.lib.refresh(force=True)
     assert rows(w)["numeric-title"].text(1) == "(unreadable)" and rows(w)["fine"].text(1) == "(window)"
+
+
+def test_a_set_whose_kind_is_not_text_is_listed_unreadable(win):
+    w = win
+    (library.library_dir() / "odd-kind.json").write_text('{"kind": []}')
+    w.lib.refresh(force=True)
+    assert rows(w)["odd-kind"].text(1) == "(unreadable)"
+    assert ("odd-kind", "unreadable") in library.names()
+
+
+def test_corrupted_sets_never_break_the_listing_or_the_pane(win):
+    import copy
+    import json
+    import random
+
+    rnd = random.Random(7)
+    base = json.loads(model.dumps(_named()))
+    junk = [[], {}, None, 42, 3.5, "x", True, [1], {"a": 1}, ""]
+
+    def paths(d, p=()):
+        yield p
+        kids = d.items() if isinstance(d, dict) else enumerate(d) if isinstance(d, list) else ()
+        for k, v in kids:
+            yield from paths(v, (*p, k))
+
+    every = [p for p in paths(base) if p]
+    for _ in range(300):
+        doc = copy.deepcopy(base)
+        for p in rnd.sample(every, rnd.randint(1, 3)):
+            cur = doc
+            try:
+                for k in p[:-1]:
+                    cur = cur[k]
+                cur[p[-1]] = copy.deepcopy(rnd.choice(junk))
+            except (KeyError, IndexError, TypeError):
+                pass
+        (library.library_dir() / "f.json").write_text(json.dumps(doc))
+        assert library.names()[0][0] == "f"  # listed, readable or not, without raising
+        win.lib.refresh(force=True)  # drawn, readable or not, without raising

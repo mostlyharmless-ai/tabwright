@@ -214,7 +214,7 @@ class LibraryTree(QTreeWidget):
             try:
                 node = library.template(model.loads(data.decode()))
                 kind = model.KINDS[type(node)]
-            except ValueError:  # bad JSON, bad shape, a newer version, not UTF-8, or not readable
+            except (ValueError, TypeError):  # bad JSON, bad shape, a newer version, not UTF-8, unreadable
                 node, kind = None, "unreadable"
             names.append((p.stem, kind))
             sets[p.stem], loaded[p.stem] = node, data
