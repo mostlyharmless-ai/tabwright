@@ -315,14 +315,14 @@ def move(session: Session, src: str, dst: str, index: int | None = None, before:
     if isinstance(node, Group) and isinstance(target, Group):
         raise SystemExit("move: a group cannot go inside a group")
     for c in containers(session):
-        if node in c:
-            c.remove(node)
+        if model.contains(c, node):
+            model.remove(c, node)
             break
     dest = target.items if isinstance(target, Window) else target.tabs
     if anchor is not None:
-        if anchor not in dest:
+        if not model.contains(dest, anchor):
             raise SystemExit(f"move: {before} is not directly inside {dst}")
-        index = dest.index(anchor)
+        index = model.index_of(dest, anchor)
     dest.insert(len(dest) if index is None else index, node)
     return {"moved": src, "to": dst}
 
@@ -339,11 +339,11 @@ def color(session: Session, path: str, color: str) -> Report:
     if not isinstance(node, Tab):
         raise SystemExit("color: path must be a tab or a group")
     for w in session.windows:
-        if node in w.items:
-            w.items[w.items.index(node)] = Group(color=color, tabs=[node])
+        if model.contains(w.items, node):
+            w.items[model.index_of(w.items, node)] = Group(color=color, tabs=[node])
             return {"colored": path, "color": color, "wrapped": True}
         for g in w.groups():
-            if node in g.tabs:  # already grouped: the group is the coloured thing
+            if model.contains(g.tabs, node):  # already grouped: the group is the coloured thing
                 g.color = color
                 return {"colored": path, "color": color, "group": g.title}
     raise SystemExit(f"color: {path} not found")

@@ -213,3 +213,52 @@ def test_schema_version_written_read_and_guarded(tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["list", "-f", str(f)])
     assert "written by a newer tabwright" in str(e.value)
+
+
+def _twins():
+    """w0: loose X, group G[X], loose Y, loose X — the three X tabs are equal but distinct."""
+    T = model.Tab
+    return model.Session(
+        windows=[
+            model.Window(
+                items=[
+                    T("https://x/", "X"),
+                    model.Group("G", tabs=[T("https://x/", "X")]),
+                    T("https://y/", "Y"),
+                    T("https://x/", "X"),
+                ]
+            ),
+            model.Window(items=[T("https://z/", "Z")]),
+        ]
+    )
+
+
+def _out(tmp_path, capsys, *argv):
+    f = tmp_path / "t.json"
+    f.write_text(model.dumps(_twins()))
+    cli.main([argv[0], "-f", str(f), *argv[1:], "--json"])
+    return model.loads(capsys.readouterr().out)
+
+
+def test_drop_move_and_color_act_on_the_named_twin(tmp_path, capsys):
+    s = _out(tmp_path, capsys, "drop", "w0/g1/t0")  # the grouped X
+    w = s.windows[0]
+    assert [t.url for t in w.items if isinstance(t, model.Tab)] == ["https://x/", "https://y/", "https://x/"]
+    assert w.items[1].tabs == []  # it left the group; the loose twins stayed
+
+    s = _out(tmp_path, capsys, "move", "w0/g1/t0", "w1")
+    assert s.windows[0].items[1].tabs == [] and len(s.windows[0].tabs()) == 3
+    assert [t.url for t in s.windows[1].items] == ["https://z/", "https://x/"]
+
+    s = _out(tmp_path, capsys, "move", "w1/t0", "w0", "--before", "w0/t3")  # before the second loose X
+    assert [getattr(t, "url", None) for t in s.windows[0].items] == [
+        "https://x/",
+        None,
+        "https://y/",
+        "https://z/",
+        "https://x/",
+    ]
+
+    s = _out(tmp_path, capsys, "color", "w0/g1/t0", "red")  # the grouped X: its group is coloured
+    w = s.windows[0]
+    assert w.items[1].color == "red" and isinstance(w.items[0], model.Tab)  # the loose twin not wrapped

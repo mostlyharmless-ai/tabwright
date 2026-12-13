@@ -54,7 +54,7 @@ def container_of(session: Session, node: Node) -> list | None:
     if isinstance(node, Window):
         return session.windows
     for c in tools.containers(session):
-        if node in c:
+        if model.contains(c, node):
             return c
     return None
 
@@ -72,9 +72,9 @@ def move_node(session: Session, node: Node, target: Node | None, index: int) -> 
     if dest is None:
         return False
     src = container_of(session, node)
-    if src is dest and src.index(node) < index:
+    if src is dest and model.index_of(src, node) < index:
         index -= 1
-    src.remove(node)
+    model.remove(src, node)
     dest.insert(max(0, min(index, len(dest))), node)
     return True
 
@@ -595,16 +595,18 @@ class MainWindow(QMainWindow):
                 return f"w{wi}"
             for ii, it in enumerate(w.items):
                 if node is it:
-                    return f"w{wi}/g{ii}" if isinstance(it, Group) else f"w{wi}/t{w.tabs().index(it)}"
-                if isinstance(it, Group) and node in it.tabs:
-                    return f"w{wi}/g{ii}/t{it.tabs.index(node)}"
+                    if isinstance(it, Group):
+                        return f"w{wi}/g{ii}"
+                    return f"w{wi}/t{model.index_of(w.tabs(), it)}"
+                if isinstance(it, Group) and model.contains(it.tabs, node):
+                    return f"w{wi}/g{ii}/t{model.index_of(it.tabs, node)}"
         raise KeyError("node not in session")
 
     def drop(self, nodes: list[Node]):
         for n in nodes:
             c = container_of(self.session, n)
-            if c is not None and n in c:
-                c.remove(n)
+            if c is not None and model.contains(c, n):
+                model.remove(c, n)
         self.rebuild()
 
     def new_window(self):
@@ -620,8 +622,8 @@ class MainWindow(QMainWindow):
     def ungroup(self, groups: list[Node]):
         for g in groups:
             for w in self.session.windows:
-                if g in w.items:
-                    i = w.items.index(g)
+                if model.contains(w.items, g):
+                    i = model.index_of(w.items, g)
                     w.items[i : i + 1] = g.tabs
         self.rebuild()
 
@@ -631,7 +633,7 @@ class MainWindow(QMainWindow):
             return
         first = container_of(self.session, tabs[0])
         for t in tabs:
-            container_of(self.session, t).remove(t)
+            model.remove(container_of(self.session, t), t)
         host = next((w for w in self.session.windows if first is w.items), None)
         if host is None:  # tabs came from a group: put the new group beside it
             host = next(w for w in self.session.windows for g in w.groups() if g.tabs is first)
