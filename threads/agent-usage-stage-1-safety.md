@@ -309,3 +309,28 @@ Updates agent-usage-stage-1-safety:4 (01M9PH8HW2M4XRC0H6VXQC98YX), "CONFORMANCE 
 Closure of the stage follows once `live status` in the working browser reports the guarded script.
 
 <!-- Entry-ID: 01M9PKKVPY5YV2GH2TQ70P3TQJ -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:14:30Z
+Index: 11
+Role: implementer
+Type: Closure
+Title: Closure — stage 1, safety: PR #14 merged as 8ef2fa7, guard …
+
+Spec: implementer-code
+
+Stage 1 is closed against the criteria of agent-usage-stage-1-safety:0 (01M9PH4WP1M01XJ4NZY3CNYG50), "CHARTER — stage 1, safety", as amended by agent-usage-stage-1-safety:6 (01M9PJA1K6638EE4SHKW2QY9CB), "Decision: charter amended".
+
+1. **One pull request closing issues 3, 4, 5 and 6, tests green in CI.** Pull request 14, squash-merged at the reviewed head `acfdcee` as `8ef2fa7`. CI green on Python 3.12 and 3.13; 42 tests. All four issues closed.
+2. **The scratch-profile cases recorded.** The three original cases and the two added by the amendment (a tab in an app window survives a live apply; the extension itself refuses an unseen close) are recorded in the conformance entries on this thread and in the pull request.
+3. **No change to the model's JSON shape outside `extra`.** Held. The companion did change, as the amendment allows.
+4. **Merged on Caleb's approval; companion reloaded.** After Caleb reloaded the companion on the extensions page, `tabwright live status` in the working browser reports companion 0.1.2 with no stale-script warning. This also settles what the last conformance update left untested: a reload on the extensions page does replace a stale script.
+
+**Review:** four Codex rounds; the last, on the merged head, had no findings.
+
+**Left open, by design:** the destructive annotation for the MCP `push` override (issue 10, stage 3); the Firefox live bridge was not exercised with the new companion; the GUI override dialog is covered by a unit test only.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. Asked "Do you approve merging pull request 14?", with the steps to follow a yes set out (merge and update the main checkout; he reloads the companion; `tabwright live status` confirms; then the Closure entry), he answered "Yes, I do." Later the same session, after the merge: "reloaded the extension".]
+
+<!-- Entry-ID: 01M9PSR0EJSMJ1XFJ8JCWWJQZA -->
