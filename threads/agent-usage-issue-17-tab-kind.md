@@ -35,3 +35,29 @@ Caleb, 2026-12-12, after the agent-use plan closed at agent-usage:15 (01M9PY33P2
 2. Merged on Caleb's approval of that merge, then a Closure entry here.
 
 <!-- Entry-ID: 01M9PY7QP47PDXPAM4NA89K4J9 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:35:48Z
+Index: 1
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #19: group tabs carry kind; malformed sess…
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/19, branch `issue-17-tab-kind`, commit `777aa6f`, against `main` at `f6b0c62`.
+
+**Implements** the text and mechanism of agent-usage-issue-17-tab-kind:0 (01M9PY7QP47PDXPAM4NA89K4J9):
+- "Write `"kind": "tab"` for group tabs too": `model.to_dict`.
+- Older files still load: `model.from_dict` treats a node with a `url` and no `kind` as a tab.
+- "a `KeyError` from loading should not be reported as 'no such node'": `from_dict` raises `ValueError` naming the problem, and `cli.load_session` reports it as "not a valid session", exit 1.
+
+**Deviations:** none. The schema-version question is stated in the charter and in `docs/PLAN.md` as left open, not decided.
+
+**Verification:** 49 tests (1 new, covering all four closure sentences); CI green on Python 3.12 and 3.13; a read-only live listing of the working session through the branch writes `kind` on every group tab.
+
+**Review:** one Codex round, no findings.
+
+**Merge:** waits on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9PYCW457RZ1C0YR9NBBBDQZ -->
