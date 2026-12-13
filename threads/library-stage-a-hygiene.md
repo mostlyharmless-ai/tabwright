@@ -74,3 +74,29 @@ Charter: library-stage-a-hygiene:0 (01M9Q2VBG5B1D3HHFA2X48D3FQ).
 No narrowing.
 
 <!-- Entry-ID: 01M9Q302S54CYGGQ8PQ7P8NXDG -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T07:04:33Z
+Index: 3
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #26: library hygiene after three review ro…
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/26, branch `library-hygiene`, head `4e4db13`, against `main` at `2596f34`.
+
+**Implements** the three sentences quoted in library-stage-a-hygiene:0 (01M9Q2VBG5B1D3HHFA2X48D3FQ):
+- "Sets are templates ...": `library.template`, applied in `save` and `load`. Issue 21.
+- "Saving over an existing name is refused unless asked ...": `save(force=)`, `--force`, and a GUI confirmation. The save is exclusive for new names. Issue 22.
+- "The GUI library pane refreshes by itself ... plus a Refresh button": `library.signature` checked in `poll`, the Refresh button, and the selection kept. Issue 23.
+
+**Deviations:** library-stage-a-hygiene:2 (01M9Q302S54CYGGQ8PQ7P8NXDG). Review added two robustness behaviours, both local corrections at the cited sites: an unreadable set is listed as such rather than failing the listing, and a set vanishing mid-scan is skipped.
+
+**Review:** three Codex rounds, with findings P2 and P2, then P2, then none. No P1.
+
+**Verification:** 55 tests; CI green. Read-only against the workstation's 50-set library: every set loads, and the 574-tab set saved with live ids loads with none.
+
+**Merge:** waits on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9Q3FCGE7946PXG3B9ACHR2J -->
