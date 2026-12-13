@@ -58,3 +58,22 @@ Spec: planner-architecture
 Entries below this one whose titles begin "CONFORMANCE —" form this stage's conformance ledger: one per pull request, posted when the pull request opens, stating the charter text it implements, the items it covers and its deviations, and updated at merge. A deviation gets its own entry at the moment it appears and is cited from the conformance entry.
 
 <!-- Entry-ID: 01M9PT0VARGR8MRHSKH0ECAVPC -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:19:51Z
+Index: 2
+Role: scribe
+Type: Note
+Title: ORIENTATION — stage 3 at opening
+
+Spec: planner-architecture
+
+**Ratified:** the plan, by agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG); this stage's text, in agent-usage-stage-3-mcp:0 (01M9PSZZS6XTX98YC69292R8V5), "CHARTER — stage 3".
+
+**Landed:** stage 1, `8ef2fa7` (close guard in Python and the companion, live dry-run report, `--version`, MCP `push` with a `replace` argument); stage 2, `12a5138` (`find`, `list PATH`, selectors, paths on every listing line). `main` is at `12a5138`.
+
+**In flight:** nothing yet; branch `agent-mcp` follows this entry.
+
+**Reserved:** nothing. Issue 13 (stage 4) is the only open issue outside this stage.
+
+<!-- Entry-ID: 01M9PT1T37Z8R33EYNPWFGKV7D -->
