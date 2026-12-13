@@ -94,3 +94,34 @@ Charter: agent-usage-stage-5-reconcile:0 (01M9PVXE0MRVQCZJY1HSSZTX8C). Recorded 
 5. **Issue found on the way, filed and not fixed here:** issue 17. Tabs inside a group have no `"kind"` in the JSON, against the schema, so moving one out by editing JSON fails with a misleading "no such node: kind".
 
 <!-- Entry-ID: 01M9PWEDRN2JC1708R6PQJQGCY -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:02:22Z
+Index: 3
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #18: group-preserving reconcile
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/18, branch `agent-reconcile`, commit `98bb750`, against `main` at `5d48cc8`.
+
+**Implements:** the text and mechanism of agent-usage-stage-5-reconcile:0 (01M9PVXE0MRVQCZJY1HSSZTX8C), "CHARTER — stage 5", ratified by agent-usage:13 (01M9PVVXSBD3Q2PH6XBNDWMX39).
+
+**Mechanism, by step:**
+1. "Which groups are kept": the `keptGroup` map in `apply`. Narrowed on Firefox; see the deviations.
+2. "Order of operations": `leaving` (ungroup only tabs that change group), `place()`, then per group a re-add with strays ejected, or creation; `style()` updates properties.
+3. "Self-check and fallback": the `want` and `got` comparison and the rebuild branch.
+4. "Report": `{kept, created, fallback}` on `extra.reconcile` of the returned snapshot, printed by `cli.emit`.
+
+**Closure criteria:**
+- 2, scripted edits on scratch Brave: all twelve matched, with group ids, fallbacks and reloads recorded. Results are in the pull request body.
+- 3, saved-tab-group store: 3 orphaned records after fourteen applies, against 200 after five old-style applies.
+- 4, Firefox: attempted and exercised over WebDriver BiDi; all twelve matched; group ids kept only where tabs did not move.
+- 1 and 5 wait on review and merge.
+
+**Deviations:** agent-usage-stage-5-reconcile:2 (01M9PWEDRN2JC1708R6PQJQGCY), "DEVIATIONS — one narrowing on Firefox, two refinements, one browser limit, one issue found".
+
+**Merge:** waits on review and on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9PWFNB3X2GH1GYAP723EQGZ -->
