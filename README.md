@@ -60,7 +60,7 @@ tabwright dedupe --live --apply                 # do it, live
 tabwright save work w0/g2                       # save a group as a named set
 tabwright compose work notes research --apply   # new session from three named sets
 tabwright new-set news --group News https://a.example https://b.example   # a set from URLs
-tabwright open news work                        # open sets as a new window in the running browser
+tabwright open news work                        # open sets as a new window; nothing else changes
 tabwright gui                                   # the desktop GUI
 ```
 

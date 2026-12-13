@@ -227,75 +227,71 @@ def test_mcp_push_forwards_replace(tmp_path, monkeypatch):
     assert mcp_server.push(doc, live=True, replace=True)["code"] == 0 and applied == [True]
 
 
-def test_open_adds_windows_and_closes_nothing(tmp_path, monkeypatch, capsys):
+def test_open_appends_through_the_companion(tmp_path, monkeypatch, capsys):
     from tabwright import library
 
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
-    live_now = _live(1, 2)
     g = model.Group(
         "reading", "blue", tabs=[model.Tab("https://r/1", extra={"tabId": 1})]
     )  # names a live tab
     library.save("reading", g)
+    cli.main(["new-set", "news", "--group", "News", "https://n/1"])
     cli.main(["new-set", "dash", "--window", "https://d/1", "https://d/2"])
-    applied = []
-    refuse = {"n": 0}
+    sent = []
 
-    def apply(m):
-        if refuse["n"]:  # the companion's guard, as when a tab opened after the read
-            refuse["n"] -= 1
-            raise RuntimeError("unused")
-        applied.append(m["session"])
+    def open_(m):
+        sent.append(m["windows"])
+        groups = sum(1 for w in m["windows"] for it in w["items"] if it["kind"] == "group")
+        tabs = sum(len(it.get("tabs", [it])) for w in m["windows"] for it in w["items"])
         return {
-            **m["session"],
-            "extra": {**m["session"]["extra"], "reconcile": {"kept": 0, "created": 1, "fallback": 0}},
+            **_live(1, 2),
+            "extra": {"opened": {"windows": [9] * len(m["windows"]), "tabs": tabs, "groups": groups}},
         }
 
-    bridge(tmp_path, monkeypatch, {"snapshot": lambda m: live_now, "apply": apply})
-    cli.main(["new-set", "news", "--group", "News", "https://n/1"])
+    bridge(tmp_path, monkeypatch, {"open": open_})
     cli.main(["open", "reading", "news", "--dry-run"])
-    err = capsys.readouterr().err
-    assert "would open 1 window(s), 2 tab(s); nothing closes" in err and not applied
+    assert "would open 1 window(s), 2 tab(s); nothing else changes" in capsys.readouterr().err and not sent
 
     cli.main(["open", "reading", "news"])  # two groups collect into one new window
-    s = applied[-1]
-    assert len(s["windows"]) == 2  # the live window untouched, one new window
-    assert [t["extra"]["tabId"] for t in s["windows"][0]["items"]] == [1, 2]
-    new = s["windows"][1]["items"]
-    assert [g["title"] for g in new] == ["reading", "News"]
-    assert new[0]["tabs"][0]["extra"] == {}  # a copy, not live tab 1
-    assert "opened 1 window(s), 2 tab(s); 1 group(s) created" in capsys.readouterr().err
+    assert len(sent[-1]) == 1  # only the new window is sent: nothing existing is part of the request
+    items = sent[-1][0]["items"]
+    assert [g["title"] for g in items] == ["reading", "News"] and items[0]["tabs"][0]["extra"] == {}
+    assert "opened 1 window(s), 2 tab(s), 2 group(s)" in capsys.readouterr().err
 
     cli.main(["open", "reading", "news", "--separate"])  # one window each
-    assert len(applied[-1]["windows"]) == 3
+    assert len(sent[-1]) == 2
     cli.main(["open", "dash"])  # a window set opens as a window
-    assert [t["url"] for t in applied[-1]["windows"][1]["items"]] == ["https://d/1", "https://d/2"]
+    assert [t["url"] for t in sent[-1][0]["items"]] == ["https://d/1", "https://d/2"]
 
 
-def test_open_reads_again_once_when_the_guard_refuses(tmp_path, monkeypatch, capsys):
+def test_open_falls_back_to_reconcile_on_an_older_companion(tmp_path, monkeypatch, capsys):
     from tabwright import library
 
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
     library.save("one", model.Window(items=[model.Tab("https://o/")]))
+
+    def old(*a, **k):
+        raise SystemExit("browser refused open: unknown op open")
+
     calls = []
 
     def apply(session, browser="brave", data_dir=None, replace=False):
-        calls.append(len(session.windows))
+        calls.append([w.extra.get("windowId") for w in session.windows])
         if len(calls) == 1:
             raise SystemExit("browser refused apply: refused: applying would close 1 open tab(s)")
         return session
 
+    monkeypatch.setattr(live, "open_windows", old)
     monkeypatch.setattr(live, "snapshot", lambda b, d: model.from_dict(_live(1)))
     monkeypatch.setattr(live, "apply", apply)
     cli.main(["open", "one"])
-    assert calls == [2, 2]
-    calls.clear()
-
-    def always(session, browser="brave", data_dir=None, replace=False):
-        calls.append(1)
-        raise SystemExit("browser refused apply: refused: applying would close 1 open tab(s)")
-
-    monkeypatch.setattr(live, "apply", always)
-    assert "refused" in _run(["open", "one"]) and len(calls) == 2  # once more, then give up
+    err = capsys.readouterr().err
+    assert "predates append-only open" in err and "opened 1 window(s), 1 tab(s), 0 group(s)" in err
+    assert calls == [[1, None], [1, None]]  # read again once after the guard refused
+    monkeypatch.setattr(
+        live, "apply", lambda *a, **k: (_ for _ in ()).throw(SystemExit("refused: applying would close 1"))
+    )
+    assert "refused" in _run(["open", "one"])
 
 
 def test_new_set_from_urls(tmp_path, monkeypatch, capsys):

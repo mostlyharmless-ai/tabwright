@@ -139,6 +139,13 @@ def apply(
     return s
 
 
+def open_windows(windows: list[model.Window], browser: str = "brave", data_dir: Path | None = None) -> dict:
+    """Append windows to the running browser through the companion (0.1.4+), touching nothing that
+    exists. Returns {windows, tabs, groups}. An older companion refuses the request."""
+    after = request("open", browser, data_dir, timeout=600, windows=[model.to_dict(w) for w in windows])
+    return after["extra"]["opened"]
+
+
 def extensions(browser: str = "brave", data_dir: Path | None = None) -> list[dict]:
     return request("extensions", browser, data_dir)
 

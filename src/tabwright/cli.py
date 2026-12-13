@@ -207,31 +207,46 @@ def cmd_compose(a):
 def cmd_open(a):
     """Open named sets as new windows in the running browser, changing nothing else."""
     new = windows_from_sets(a.names, a.separate)
+    if a.dry_run:
+        n = sum(len(w.tabs()) for w in new)
+        print(f"would open {len(new)} window(s), {n} tab(s); nothing else changes", file=sys.stderr)
+        print(tree(model.Session(windows=new), True), file=sys.stderr)
+        return
+    try:
+        r = live.open_windows(new, a.browser, a.data_dir)
+    except SystemExit as e:
+        if "unknown op open" not in str(e):
+            raise
+        print(
+            "the running companion predates append-only open (0.1.4): reload the extension. Falling back "
+            "to a reconcile, which can undo a tab change made while it runs.",
+            file=sys.stderr,
+        )
+        r = _open_by_reconcile(new, a)
+    print(
+        f"opened {len(r['windows'])} window(s), {r['tabs']} tab(s), {r['groups']} group(s)", file=sys.stderr
+    )
+
+
+def _open_by_reconcile(new: list[model.Window], a) -> dict:
+    """For a companion without the open request: read, append, apply; read again once if refused."""
     for attempt in (1, 2):
-        now = live.snapshot(a.browser, a.data_dir)
-        s = model.from_dict(model.to_dict(now))  # the browser as it is, plus the new windows
+        s = live.snapshot(a.browser, a.data_dir)
+        before = len(s.windows)
         s.windows.extend(new)
-        if a.dry_run:
-            ch = live.change(s, now)
-            print(
-                f"would open {len(new)} window(s), {len(ch['open'])} tab(s); nothing closes", file=sys.stderr
-            )
-            print(tree(model.Session(windows=new), True), file=sys.stderr)
-            return
         try:
             after = live.apply(s, a.browser, a.data_dir)
         except SystemExit as e:
-            # A tab opened between the read and the apply: the guard refuses, so read again once.
             if attempt == 2 or "refused: applying would close" not in str(e):
                 raise
             continue
-        r = after.extra.get("reconcile") or {}
-        print(
-            f"opened {len(new)} window(s), {sum(len(w.tabs()) for w in new)} tab(s); "
-            f"{r.get('created', '?')} group(s) created, {r.get('kept', '?')} kept unchanged",
-            file=sys.stderr,
-        )
-        return
+        opened = after.windows[before:]
+        return {
+            "windows": [w.extra.get("windowId") for w in opened],
+            "tabs": sum(len(w.tabs()) for w in opened),
+            "groups": sum(len(w.groups()) for w in opened),
+        }
+    raise AssertionError("unreachable")
 
 
 def cmd_new_set(a):
@@ -379,6 +394,8 @@ def cmd_live(a):
     elif a.live_cmd == "status":
         r = live.request("ping", a.browser, a.data_dir, timeout=5)
         print(f"companion {r['version']} ({r['id']}) at {live.socket_path(a.browser, a.data_dir)}")
+        if r.get("guard") and not r.get("open"):
+            print("this companion predates append-only open (0.1.4): reload the extension", file=sys.stderr)
         if not r.get("guard"):
             print(
                 "the running companion script predates the close guard: reload the extension on the "
