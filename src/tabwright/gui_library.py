@@ -363,6 +363,10 @@ class LibraryTree(QTreeWidget):
         except library.Refused as e:
             self.status(f"not undone: {e}")
             return
+        except library.Partial as e:  # some files restored: keep what remains, to retry
+            self.undo_stack[-1] = e.step
+            self.status(f"only partly undone ({e}); an item may be in two sets. Ctrl+Z again to finish")
+            return
         except OSError as e:
             self.status(f"not undone: {e.strerror or e}; try again later")
             return
@@ -405,7 +409,7 @@ class LibraryTree(QTreeWidget):
         if event.source() is None:  # from another application
             return
         if event.source() is self:
-            self.move_within([self.key(it) for it in self.top_selected() if it.parent()], target, index)
+            self.move_within([a for a, _ in self.selection() if len(a) > 1], target, index)
         else:
             self.copy_in(self.main_tree_nodes(), target, index)
 
@@ -508,18 +512,22 @@ class LibraryTree(QTreeWidget):
         m = QMenu(self)
         m.setToolTipsVisible(True)
         node = item.data(0, NODE) if item else None
+        # Everything an action needs is captured now, while the menu opens: a poll may re-read the
+        # pane while the menu or a dialog is open, and the rows (or what an address shows) with it.
         address = self.key(item) if item else None
+        shown = self.shown(address) if item else None
+        chosen = self.selection()
         if node is not None:
-            m.addAction("Open in browser", lambda: self.open_in_browser(address)).setToolTip(
+            m.addAction("Open in browser", lambda: self.open_in_browser(address, shown)).setToolTip(
                 "Open this as a new window in the running browser; nothing else changes."
             )
             if item.parent() is None:
-                m.addAction("Duplicate…", lambda: self.duplicate(address[0]))
+                m.addAction("Duplicate…", lambda: self.duplicate(address[0], shown))
             if isinstance(node, Group):
-                m.addAction("Colour…", lambda: self.recolour(address))
+                m.addAction("Colour…", lambda: self.recolour(address, shown))
             if isinstance(node, Group) or item.parent() is None:
-                m.addAction("Rename", lambda: self.editItem(item, 0))
-            m.addAction("Delete", self.delete_selected)
+                m.addAction("Rename", lambda: self.rename_at(address, shown))
+            m.addAction("Delete", lambda: self.delete_selected(chosen))
             m.addSeparator()
         m.addAction("New set from URLs…", self.new_from_urls)
         m.addAction("Undo last library edit", self.undo).setEnabled(bool(self.undo_stack))
@@ -528,20 +536,35 @@ class LibraryTree(QTreeWidget):
     def show_menu(self, m: QMenu, pos):
         m.exec(self.viewport().mapToGlobal(pos))
 
-    def open_in_browser(self, address: tuple):
+    def selection(self) -> list[tuple[tuple, Node | None]]:
+        """(address, node shown there) for each top-level selected row, in tree order."""
+        return [(self.key(it), self.shown(self.key(it))) for it in self.top_selected()]
+
+    def item_at(self, address: tuple) -> QTreeWidgetItem | None:
+        return next((it for it in self.items() if self.key(it) == address), None)
+
+    def rename_at(self, address: tuple, shown: Node | None):
+        """Open the in-place editor on the row at ``address``, found again now: the menu's row may
+        have been replaced by a re-read while the menu was open."""
+        it = self.item_at(address)
+        if it is None or self.shown(address) != shown:
+            self.status("not renamed: the library changed while the menu was open")
+            return
+        self.editItem(it, 0)
+
+    def open_in_browser(self, address: tuple, shown: Node | None):
         try:
             sets = {address[0]: library.load(address[0])}
-            node = resolve(sets, address, self.shown(address))
+            node = resolve(sets, address, shown)
         except (SystemExit, OSError, ValueError, library.Refused) as e:
             self.status(f"not opened: {e}")
             return
         self.opener(windows_of(node))
 
-    def duplicate(self, name: str):
+    def duplicate(self, name: str, shown: Node | None):
         new, ok = QInputDialog.getText(self, "Duplicate", "Name for the copy", text=f"{name} copy")
         if not (ok and new):
             return
-        shown = self.shown((name,))
 
         def change(sets):
             if sets[new] is not None:
@@ -550,38 +573,39 @@ class LibraryTree(QTreeWidget):
 
         self.do([name, new], change, f"saved {new}")
 
-    def recolour(self, address: tuple):
+    def recolour(self, address: tuple, shown: Node | None):
         c, ok = QInputDialog.getItem(self, "Colour", "Group colour", model.GROUP_COLORS, 0, False)
         if not ok:
             return
-        shown = self.shown(address)
 
         def change(sets):
-            resolve(sets, address, shown).color = c
+            resolve(sets, address, shown).color = c  # refused if the group is not the one chosen
             return [(address[0], sets[address[0]])]
 
         self.do([address[0]], change)
 
-    def delete_selected(self):
-        items = self.top_selected()
-        if not items:
+    def delete_selected(self, chosen: list | None = None):
+        chosen = self.selection() if chosen is None else chosen  # captured before the question
+        if not chosen:
             return
-        whole = [self.key(it)[0] for it in items if it.parent() is None]
-        inner = [self.key(it) for it in items if it.parent() is not None and self.key(it)[0] not in whole]
-        what = ", ".join(whole) if whole else f"{len(inner)} item(s)"
+        whole = [(a[0], shown) for a, shown in chosen if len(a) == 1]
+        names = {n for n, _ in whole}
+        inner = [(a, shown) for a, shown in chosen if len(a) > 1 and a[0] not in names]
+        what = ", ".join(n for n, _ in whole) if whole else f"{len(inner)} item(s)"
         answer = QMessageBox.question(self, "Delete", f"Delete {what} from the library?")
         if answer != QMessageBox.StandardButton.Yes:
             return
-        shown = {a: self.shown(a) for a in inner}
 
         def change(sets):
-            for a in inner:  # resolve every address before removing any: indexes shift on removal
-                shown[a] = resolve(sets, a, shown[a])
-            for a in inner:
-                remove(sets[a[0]], shown[a])
-            return [(n, sets[n]) for n in sorted({a[0] for a in inner})] + [(n, None) for n in whole]
+            for n, shown in whole:  # a set changed since it was shown is not deleted unseen
+                if sets[n] is not library.UNREADABLE and shown is not None and sets[n] != shown:
+                    raise library.Refused(f"{n} changed since it was shown; the library was re-read")
+            nodes = [(a[0], resolve(sets, a, shown)) for a, shown in inner]  # all, before removing any
+            for n, node in nodes:
+                remove(sets[n], node)
+            return [(n, sets[n]) for n in sorted({a[0] for a, _ in inner})] + [(n, None) for n, _ in whole]
 
-        self.do([a[0] for a in inner] + whole, change)
+        self.do([a[0] for a, _ in inner] + list(names), change)
 
     def new_from_urls(self):
         d = NewSetDialog(self)

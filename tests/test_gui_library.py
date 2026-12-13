@@ -365,7 +365,7 @@ def test_recolour_after_a_refresh_during_the_dialog(win, monkeypatch):
         return "red", True
 
     monkeypatch.setattr(QInputDialog, "getItem", dialog)
-    w.lib.recolour(a)  # the address still holds: applied, no stale-object error
+    w.lib.recolour(a, w.lib.shown(a))  # the address still holds: applied, no stale-object error
     assert disk("docs").items[0].color == "red"
 
 
@@ -400,7 +400,7 @@ def test_an_undo_that_fails_part_way_duplicates_and_is_kept(win, monkeypatch):
     monkeypatch.setattr(w.lib, "status", shown.append)
     w.lib.undo()
     monkeypatch.setattr(type(d), "write_bytes", real)
-    assert "not undone" in shown[-1] and len(w.lib.undo_stack) == 1
+    assert "only partly undone" in shown[-1] and len(w.lib.undo_stack) == 1
     assert "https://ci.example/" in [t.url for t in disk("work").tabs]  # back in the source
     assert disk("docs").items[0].tabs[-1].url == "https://ci.example/"  # not yet out of the destination
 
@@ -466,9 +466,9 @@ def test_open_in_browser_and_deploy_window_send_copies(win, monkeypatch):
     library.save("work", _named().windows[0].items[1])
     library.save("all", _named())
     w.lib.refresh(force=True)
-    w.lib.open_in_browser(w.lib.key(rows(w)["work"]))
+    w.lib.open_in_browser(("work",), w.lib.shown(("work",)))
     assert len(sent[-1]) == 1 and sent[-1][0].items[0].title == "work"
-    w.lib.open_in_browser(w.lib.key(rows(w)["all"]))
+    w.lib.open_in_browser(("all",), w.lib.shown(("all",)))
     assert len(sent[-1]) == 2
     s = _named()
     s.windows[0].items[0].extra["tabId"] = 5
@@ -506,3 +506,87 @@ def test_the_context_menu_acts_on_addresses(win, monkeypatch):
     rows(w)["docs"].setExpanded(True)  # the group's row must be on screen to be right-clicked
     w.lib.menu(w.lib.visualItemRect(find(w, "docs", "Docs")).center())
     assert {"Open in browser", "Colour…", "Rename", "Delete"} <= set(actions)
+
+
+def test_a_dialog_never_acts_on_an_item_that_took_the_chosen_ones_place(win, monkeypatch):
+    w = win
+    two = model.Window(
+        items=[
+            model.Group("A", "blue", tabs=[model.Tab("https://a/")]),
+            model.Group("B", "green", tabs=[model.Tab("https://b/")]),
+        ]
+    )
+    library.save("pair", two)
+    w.lib.refresh(force=True)
+    a = addr(w, "pair", "A")
+    shown_a = w.lib.shown(a)
+
+    def dialog(*args, **k):  # while the dialog is open, A is removed elsewhere: B takes its index
+        library.save("pair", model.Window(items=[two.items[1]]), force=True)
+        w.poll()
+        return "red", True
+
+    monkeypatch.setattr(QInputDialog, "getItem", dialog)
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    w.lib.recolour(a, shown_a)  # captured when the menu opened
+    assert disk("pair").items[0].color == "green" and "changed since it was shown" in shown[-1]
+
+    library.save("pair", two, force=True)
+    w.lib.refresh(force=True)
+    chosen = [(addr(w, "pair", "A"), w.lib.shown(addr(w, "pair", "A")))]
+
+    def question(*args):  # the same, while the delete question is open
+        library.save("pair", model.Window(items=[two.items[1]]), force=True)
+        w.poll()
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", question)
+    w.lib.delete_selected(chosen)
+    assert [g.title for g in disk("pair").items] == ["B"]  # B is not deleted in A's place
+
+
+def test_a_part_way_undo_can_be_finished_by_trying_again(win, monkeypatch):
+    w = win
+    two_sets(w)
+    move(w, [addr(w, "work", "CI")], find(w, "docs", "Docs"))
+    d = library.library_dir()
+    real, calls = type(d).write_bytes, []
+
+    def second_fails(self, data):
+        calls.append(self.name)
+        if len(calls) == 2:
+            raise OSError(28, "No space left on device", str(self))
+        return real(self, data)
+
+    monkeypatch.setattr(type(d), "write_bytes", second_fails)
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    w.lib.undo()
+    assert "Ctrl+Z again" in shown[-1]
+    monkeypatch.setattr(type(d), "write_bytes", real)  # the disk has room again
+    w.lib.undo()
+    assert "undid" in shown[-1] and not w.lib.undo_stack
+    assert [t.url for t in disk("work").tabs] == ["https://git.example/org/repo", "https://ci.example/"]
+    assert len(disk("docs").items[0].tabs) == 2
+
+
+def test_rename_from_the_menu_finds_its_row_again(win, monkeypatch):
+    w = win
+    library.save("docs", _named().windows[1])
+    library.save("other", _named().windows[0])
+    w.lib.refresh(force=True)
+    a = ("docs",)
+    shown_docs = w.lib.shown(a)
+    library.save("other", _named().windows[1], force=True)  # a poll while the menu was open
+    w.poll()
+    edited = []
+    monkeypatch.setattr(w.lib, "editItem", lambda it, col: edited.append(it.text(0)))
+    w.lib.rename_at(a, shown_docs)
+    assert edited == ["docs"]  # the current row, not the deleted one
+    library.save("docs", _named().windows[0], force=True)
+    w.poll()
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    w.lib.rename_at(a, shown_docs)
+    assert edited == ["docs"] and "changed while the menu was open" in shown[-1]

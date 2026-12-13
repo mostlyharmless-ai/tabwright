@@ -139,8 +139,16 @@ def restore(step: Step) -> None:
         changed = [p.stem for p, _, after in step if _read(p) != after]
         if changed:
             raise Refused(f"{', '.join(changed)} changed outside since that edit")
-        for p, before, _ in reversed(step):
-            _write(p, before)
+        done = []
+        for p, before, after in reversed(step):
+            try:
+                _write(p, before)
+            except OSError as e:
+                if not done:
+                    raise
+                # what is left to undo: the files not yet restored, as the step left them
+                raise Partial([s for s in step if s[0] not in done], e) from e
+            done.append(p)
 
 
 def save(name: str, node: model.Node, force: bool = False) -> Path:
