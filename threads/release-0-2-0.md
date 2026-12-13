@@ -68,3 +68,20 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/31, branch `re
 **Next, on Caleb's approval of the merge:** merge; publish the GitHub release `v0.2.0` with the changelog section as notes, which runs the PyPI publish workflow; then check the PyPI page and its links.
 
 <!-- Entry-ID: 01M9QDKBK344NQWXCZTZAQ4QY8 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T10:03:25Z
+Index: 2
+Role: implementer
+Type: Note
+Title: Release v0.2.0 published on GitHub; the PyPI upload waits a…
+
+Spec: implementer-code
+
+- Caleb approved the merge, 2026-12-13: "approve merge of PR 31". Pull request 31 was squash-merged at the reviewed head `3c3ba88` as `f79e989`. The workstation's main checkout is updated; `tabwright --version` reports 0.2.0.
+- GitHub release `v0.2.0` published on `f79e989`, with the 0.2.0 changelog section as notes: https://github.com/mostlyharmless-ai/tabwright/releases/tag/v0.2.0
+- The publish workflow, run 49095987107, is waiting. The `pypi` environment has a required-reviewers rule naming Caleb, the same gate he approved by hand for 0.1.1. The session's `gh` account could approve it, but the gate is a deliberate human check, so it is left to Caleb.
+
+Closure follows once the package is on PyPI as 0.2.0 and its page's links are checked.
+
+<!-- Entry-ID: 01M9QDPWXV43KPW6BZDHVEKKJZ -->
