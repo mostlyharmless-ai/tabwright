@@ -413,9 +413,12 @@ class MainWindow(QMainWindow):
             try:
                 after = live.apply(self.session, b, self.data_dir)
             except SystemExit as e:
-                # The close guard refused: the tree never saw some open tabs. Ask before closing them.
+                # Only the close guard (ours or the companion's) is worth a second question: the
+                # tree never saw some open tabs. Any other failure is reported as it is.
+                if "refused: applying would close" not in str(e):
+                    raise
                 q = QMessageBox.question(self, "Apply live", f"{e}\n\nClose them and apply anyway?")
-                if not str(e).startswith("refused:") or q != QMessageBox.StandardButton.Yes:
+                if q != QMessageBox.StandardButton.Yes:
                     raise
                 after = live.apply(self.session, b, self.data_dir, replace=True)
             self.set_session(after, "bridge")

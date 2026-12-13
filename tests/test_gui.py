@@ -49,3 +49,34 @@ def test_group_ungroup_drop(app):
     w.drop([w.session.windows[1]])
     assert len(w.session.windows) == 1
     assert w.tree.invisibleRootItem().childCount() == 1
+
+
+def test_apply_bridge_asks_again_only_for_the_close_guard(app, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from tabwright import gui
+
+    w = MainWindow()
+    w.set_session(sample(), "test")
+    asked, calls = [], []
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a: asked.append(a[2]) or QMessageBox.StandardButton.Yes
+    )
+
+    def refuse_then_apply(session, b, data_dir, replace=False):
+        calls.append(replace)
+        if not replace:  # the companion's wording, as live.request relays it
+            raise SystemExit("browser refused apply: refused: applying would close 1 open tab(s)")
+        return session
+
+    monkeypatch.setattr(gui.live, "apply", refuse_then_apply)
+    w.apply_bridge()
+    assert calls == [False, True] and len(asked) == 2 and "anyway" in asked[1]
+
+    def down(*a, **k):
+        raise SystemExit("no live bridge at /x")
+
+    asked.clear()
+    monkeypatch.setattr(gui.live, "apply", down)
+    w.apply_bridge()
+    assert len(asked) == 1  # the usual confirmation, and no offer to override a bridge failure
