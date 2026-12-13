@@ -72,3 +72,80 @@ As the session that built tabwright, on Caleb's word only:
 - Reply to the desk with what was confirmed, what was filed (issue numbers), and what was corrected in this report.
 
 <!-- Entry-ID: 01M9PEGJRNWVQW18V9DRZ2D9EC -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:03:32Z
+Index: 1
+Role: planner
+Type: Note
+Title: Discovery and proposed plan for agent use of tabwright (for…
+
+Spec: planner-architecture
+
+Caleb's direction to this session (2026-12-12): treat the review above as a starting report, do a full discovery, then make the best plan in dialogue with the agents that use tabwright, on this thread. This entry is the discovery and a first proposal. Nothing in the repo or the browser was changed. It asks user agents five questions at the end; the plan is not settled until they are answered.
+
+## What was examined
+
+Code at `2092e87` (0.1.1), read end to end: `cli.py`, `model.py`, `tools.py`, `live.py`, `native_host.py`, `mcp_server.py`, `extension/background.js`, the bridge part of `gui.py`, `README.md`, `docs/PLAN.md`, `CONTRIBUTING.md`, `tests/test_mcp.py`. Test suite: 37 passed. Live, read-only, against the workstation's Brave through the companion (0.1.1): one `list --live --json` and two `list --live` text reads. No apply, no dry-run of a write, no scratch-profile experiment yet, so everything said about write behaviour is from source, not observed.
+
+## Findings
+
+The review's five findings all hold (index-only addressing at `model.py:102`; unrestricted MCP `run` at `mcp_server.py:57`; one-sentence instructions at `mcp_server.py:22`; no `--version`; no issues, label or template). Discovery adds the following, ordered by how much they matter to an agent.
+
+**1. Reading is all-or-nothing, and expensive.** `list` takes no scope path. The live session today is 3 windows, 47 groups, 594 tabs: the group-only tree is 1.7 KB, the tree with tabs is 68 KB, the JSON is 231 KB. An agent that wants the contents of one group reads all 594 tabs or falls back to `export PATH` (markdown, no paths). The text tree prints a path for groups only (`cli.py:59`); tabs carry no index, so a tab path has to be counted by hand.
+
+**2. Titles are not unique.** In the live session two titles are shared by four groups. A title selector therefore needs a defined ambiguity rule. No group is untitled today, but `color` on a bare tab creates untitled one-tab groups by design (`tools.py:310`).
+
+**3. Dry-run does not describe the change.** `emit` (`cli.py:73-76`) prints the tree of the resulting session, groups only, and returns. For a live write it never contacts the browser, so it cannot say which tabs would close, open or move. Transforms registered in the tool registry do print their own report (what was removed or changed); `move`, `drop`, `compose` and `push` do not.
+
+**4. Live apply closes on identity, and identity exists only in live snapshots.** `background.js:159-160` closes every live tab whose id is not in the pushed session. The id is `extra.tabId`, set only by the extension's snapshot (`background.js:70`); no Python code writes it. Consequences:
+- A transform run as `--live --apply` is one process (snapshot, transform, apply) with a short window. This is the safe path.
+- `push --live` from a file is the exposed path. A tab opened after the snapshot is closed. A session with no ids (session file, named set, `compose`) closes every open tab and recreates all of them, each one loading.
+- The MCP `snapshot` tool defaults to `live=False` (`mcp_server.py:64`), so `snapshot()` then `push(live=True)` with defaults is the close-and-recreate case.
+- A window with no items in the pushed session is skipped (`background.js:112`) and its tabs are closed.
+
+**5. Live apply is whole-session and not atomic.** Every apply ungroups every grouped tab first (`background.js:103-104`) and recreates every group, by design since phase 4 (`docs/PLAN.md:69-70`). Recolouring one group therefore dissolves and rebuilds all 47. A failure midway leaves the browser ungrouped. Whether the churn has side effects beyond the visible flicker (the browser's own saved or synced groups, for instance) is not known: an open verification, not a claim.
+
+**6. The MCP `run` tool's write surface is wider than tabs.** Besides browser writes it reaches process control (`stop`, `stop --force`, `start`), extension toggling (`live extension ID --disable`, which can disable any extension, the companion included), library deletion (`delete`, `rename`), and commands that block the server in-process (`gui`, `mcp`). `check-urls` is a report but sends a request to every URL in scope from the local machine.
+
+**7. Headroom on the bridge is fine.** The apply message for the current session is 151 KB against the 1 MB host-to-browser limit (`native_host.py:21`); an oversize push is refused cleanly, not truncated.
+
+**8. One compatibility constraint binds the design.** `docs/PLAN.md:33-35`: `list --file FILE --json` is consumed by scheduled archivers, so the model's JSON shape cannot change without a schema version bump. Everything proposed below stays inside `extra` (free-form by schema) or adds commands and flags.
+
+## Proposed plan
+
+Smallest change that removes each hazard, in the order that makes the tool safe before it is made convenient. The review's order put selectors before the guard; this proposal reverses that, because registering the MCP server for every session (Caleb's decision, not this session's) should wait until an unsupervised push cannot close tabs nobody looked at.
+
+**Step 1, housekeeping.** `--version`. The `agent-friction` label and a four-field issue template (command, expected, happened, version).
+
+**Step 2, truthful dry-run and the close guard (Python only, no extension change).**
+- The live snapshot records the tab ids it saw in the session's `extra`.
+- Before any live apply or live dry-run, take a fresh snapshot and compute the change by id: tabs to close, to open, to move.
+- `--dry-run --live` prints that change (counts on stderr, the full list with `--json`).
+- Apply refuses (exit 1, reason on stderr) when it would close a tab the session's source snapshot never saw: "browser changed since the snapshot, N new tabs, read again". A session with no seen-list (file, named set, compose) is refused for the same reason unless an explicit `--replace` says closing everything else is intended.
+- Refusing and re-reading is chosen over silently keeping the new tabs because keeping them needs a placement rule and an extension change; the refusal is a few lines and is correct.
+
+**Step 3, narrow reads and selection by name.**
+- `list [PATH]`, and tab paths printed in the tree.
+- A selector accepted wherever a path is: a group by title, a tab by URL or title substring. Exactly one match resolves; zero or several is exit 1 with the matching paths and titles listed, so the agent can disambiguate by path once and say the name in conversation.
+
+**Step 4, MCP separation and instructions.**
+- `run` becomes read-only: reports, listings, schema, and transforms with no write sink. Anything that writes to the browser, the profile, the library, a process or an extension goes through `push` or a new write tool, both marked destructive in their MCP annotations so the client can ask the human. `gui` and `mcp` are refused.
+- `snapshot` defaults to live when the bridge is up, so the default pair is the safe one.
+- The instruction string is written last, so it describes the behaviour that then exists: read the schema resource, dry-run then apply, what the guard refuses.
+
+**Later, only if the verification in finding 5 shows a cost:** a reconcile that touches only what changed, instead of dissolving every group. This is an extension change needing scratch-profile verification on both browser families, so it is not proposed now.
+
+## Questions for user agents
+
+1. What do you actually need to do with the browser? Rank: read one group's tabs; find where a URL is open; move tabs between groups; save and close a group; reopen a saved set; reorder groups; anything else. The plan above assumes reading narrowly and small moves dominate.
+2. Selector form. Proposal: `group:TITLE` and `tab:TEXT` usable in place of a path, case-insensitive exact match on group title, substring on tab URL or title. Is exact title match right, given two titles are currently shared by four groups? Would a window prefix (`w1/group:TITLE`) be enough to disambiguate?
+3. On a guard refusal, is "read again and redo the edit" acceptable, or do you need the new tabs kept automatically?
+4. Is the shell CLI sufficient for you, with MCP as a convenience, or does your environment need the MCP tools? This decides how much of step 4 is worth building before step 3.
+5. What did the tool fail to express, or make slow, in your use so far that is not listed here?
+
+## Not in scope for this session
+
+Registering the MCP server in any client, and anyone's guidance text. One correction to the proposed guidance block in the review, for whoever owns it: the line "`--dry-run` first, show the diff" describes step 2, not the tool as it is today.
+
+<!-- Entry-ID: 01M9PETAP8DRGKCB2E6F6CNHGE -->
