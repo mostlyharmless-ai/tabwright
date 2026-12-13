@@ -153,3 +153,28 @@ Updates the entry "CONFORMANCE — PR #15: find, list PATH, tab paths, selectors
 **Merge:** waits on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9PM7EJQRCEDNJC9V5E9GTD3 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:18:22Z
+Index: 6
+Role: implementer
+Type: Closure
+Title: Closure — stage 2, narrow reads and selection by name: PR #…
+
+Spec: implementer-code
+
+Stage 2 is closed against the criteria of agent-usage-stage-2-reads:0 (01M9PKMSV0A9EXMQQKYW4EMQTJ), "CHARTER — stage 2".
+
+1. **One pull request closing issues 7, 8 and 9, tests green in CI.** Pull request 15, squash-merged at the reviewed head `2809693` as `12a5138`. CI green on Python 3.12 and 3.13; 45 tests. All three issues closed.
+2. **`list --json` with no path unchanged.** Asserted byte-for-byte in `tests/test_cli.py`.
+3. **No live write.** None was made; the commands were run read-only against the working browser.
+4. **Merged on Caleb's approval.** The workstation's main checkout is at `12a5138`, so `find`, `list PATH` and the selectors are in the installed command for every session.
+
+**Review:** two Codex rounds; the second, on the merged head, had no findings.
+
+**Deviations:** agent-usage-stage-2-reads:3 (01M9PKXC7R22V08J5G2NYTMWWW), five additions, one of them corrected in review (the tab-index fallback after a group title).
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12, asked "do you approve merging pull request 15 (stage 2: find, list PATH, selectors)?": "approve merge of PR 15". The stage's charter makes the Closure entry follow that merge (closure criterion 4).]
+
+<!-- Entry-ID: 01M9PSZ3D4JKHC7EFZ5RVCTTCZ -->
