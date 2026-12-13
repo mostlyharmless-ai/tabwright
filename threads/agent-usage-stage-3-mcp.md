@@ -45,3 +45,16 @@ Finding 6 of agent-usage:1 names the classes: browser writes, process control (`
 5. Merged on Caleb's approval of that merge, then a Closure entry here and a stage-closure note on the spine.
 
 <!-- Entry-ID: 01M9PSZZS6XTX98YC69292R8V5 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:19:20Z
+Index: 1
+Role: scribe
+Type: Note
+Title: Conformance ledger seed
+
+Spec: planner-architecture
+
+Entries below this one whose titles begin "CONFORMANCE —" form this stage's conformance ledger: one per pull request, posted when the pull request opens, stating the charter text it implements, the items it covers and its deviations, and updated at merge. A deviation gets its own entry at the moment it appears and is cited from the conformance entry.
+
+<!-- Entry-ID: 01M9PT0VARGR8MRHSKH0ECAVPC -->
