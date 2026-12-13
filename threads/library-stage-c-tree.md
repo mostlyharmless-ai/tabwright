@@ -68,3 +68,31 @@ Charter: library-stage-c-tree:0 (01M9Q51WMJ54AKMB3FNJP3K687).
 No narrowing.
 
 <!-- Entry-ID: 01M9Q5PFK57DHPW46N4YBZE2X0 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T08:03:19Z
+Index: 2
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #28 after four review rounds: a mechanism …
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/28, branch `library-tree`, head `bd442c8`, stacked on `library-deploy` (pull request 27).
+
+**Implements** the design quoted in library-stage-c-tree:0 (01M9Q51WMJ54AKMB3FNJP3K687): the tree, the drags, rename in place, the right-click actions, undo, New set from URLs…, Open in browser, Deploy window. Deviations: library-stage-c-tree:1 (01M9Q5PFK57DHPW46N4YBZE2X0). Deviation 3 is revised by round 1: a set row now drags out as a copy, though it is still never moved within the library.
+
+**Review rounds (Codex):**
+1. Two P2: whole sets could not be dragged out; a group selected with its own tab broke edits. Fixed.
+2. Three P2: undo could overwrite outside changes; removal compared by value; main-tree drags duplicated tabs. Fixed. The same value comparison in the main tree's own drag code predates this stage and is filed as issue 29.
+3. One P1 and two P2: a stale GUI copy could overwrite a CLI or agent change; a refresh during a dialog deleted rows in use; a non-UTF-8 set could not be deleted. After three rounds of findings in the same subsystem (the GUI and other writers sharing the library), this was answered with one mechanism, stated per intent-alignment-canon:3 (01M02768EC853A3EFZA3NAVHB4):
+   - (a) An edit writes only files whose bytes are exactly what the pane last read; otherwise it refuses, re-reads and names the set. Undo works in bytes. No re-read happens during the pane's own dialogs, in-place renames or drags.
+   - (b) It rides stage A's ratified "Saving over an existing name is refused unless asked": nothing is silently overwritten.
+   - (c) Not built: merging, file locks, or folder watching beyond the existing poll.
+4. Two P2: the context menu was not held; multi-selections kept click order. Fixed in `bd442c8`.
+
+The P1 streak stood at one; the trip-wire did not fire.
+
+**State:** 75 tests; CI green on `bd442c8`. Round 5 could not run because the reviewer (Codex) hit its usage limit, resetting at 02:17 local time. Closure criterion 2, Caleb's real drag by hand, is still to do.
+
+<!-- Entry-ID: 01M9Q6TZZM172FVKJB20GSXZVY -->
