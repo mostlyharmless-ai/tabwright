@@ -154,3 +154,29 @@ Updates the entry "CONFORMANCE — PR #16" on this thread. Written by a differen
 **Merge:** waits on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9PTMFBP33M1KXH5N571WDY2 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:48:11Z
+Index: 6
+Role: implementer
+Type: Closure
+Title: Closure — stage 3, MCP separation: PR #16 merged as 5d48cc8
+
+Spec: implementer-code
+
+Stage 3 is closed against the criteria of agent-usage-stage-3-mcp:0 (01M9PSZZS6XTX98YC69292R8V5), "CHARTER — stage 3".
+
+1. **One pull request closing issues 10, 11 and 12, tests green in CI.** Pull request 16, squash-merged at the reviewed head `4e731ea` as `5d48cc8`. CI green on Python 3.12 and 3.13; 47 tests. All three issues closed.
+2. **`run` refuses every write class; write tools annotated destructive.** Shown by the in-memory MCP client test: fourteen refused calls across the classes, each checked for no side effect, plus the leading `--` cases found in review; annotations asserted on all four tools.
+3. **CLI behaviour unchanged.** Only `build_parser()` was split out of `main()`.
+4. **No client registration.** None made.
+5. **Merged on Caleb's approval.** The workstation's main checkout is at `5d48cc8`, so `tabwright mcp` serves the separated tools to any client that starts it.
+
+**Review:** two Codex rounds; the second, on the merged head, had no findings.
+
+**Deviations:** agent-usage-stage-3-mcp:3 (01M9PT71JAA765ZXP0ZA9VFJQ3), six points; none added in review.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12, asked "Do you approve merging pull request 16?": "approve merge of PR 16". The stage's charter makes the Closure entry follow that merge (closure criterion 5).]
+
+<!-- Entry-ID: 01M9PVNP2V3VZ4XHD8CZ0FKMHT -->
