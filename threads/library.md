@@ -81,3 +81,41 @@ A command channel into the GUI; links between sets; any change to the companion 
 [watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. Shown the library plan (Stage A: sets as templates, refuse silent overwrite, GUI library refresh; Stage B: new-set from URLs, open sets as a new running window additively, GUI Open in browser and Deploy window) and asked "Do you approve this plan?", he answered: "I approve."]
 
 <!-- Entry-ID: 01M9Q2V1AQMQDWEJBA5R4VPRV2 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T06:56:59Z
+Index: 2
+Role: planner
+Type: Note
+Title: Proposed amendment: the library pane becomes a tree, edited…
+
+Spec: planner-architecture
+
+## What Caleb asked for (2026-12-12, during stage A)
+
+> The Library needs to show the hierarchy, and allow intuitive editing. Drag and drop would be ideal.
+
+This goes beyond the plan ratified at library:1 (01M9Q2V1AQMQDWEJBA5R4VPRV2): stage B's GUI items assumed today's flat list of set names. Stage A is unaffected and continues.
+
+## Proposed design
+
+**The pane is a tree.** Each set is a top-level row (name and kind). Under it are its windows, groups and tabs, drawn like the main tree: groups in their colour, tab titles with URLs, collapsed by default. It still re-reads the folder when files change, keeping what is expanded and selected.
+
+**Editing happens in place, and every edit writes the affected set files at once:**
+- **Drag within the library** moves: a tab between groups or sets, a group between windows or sets, reordering. The rules are the main tree's: tabs go into groups or windows, groups into windows, and nothing nests deeper.
+- **Drag from the main tree onto empty library space** makes a new set from what was dragged. It asks for a name, offering the group's title. Dropped onto a set, it copies into that set.
+- **Drag from the library into the main tree** inserts a copy at the drop point. This replaces "Load into selected".
+- **Rename in place** (double-click or F2): set names and group titles.
+- **Right-click:** Colour, Delete (a set, or a node inside one), Duplicate, New set from URLs…, Open in browser.
+- **Undo** (Ctrl+Z in the pane) reverts the last library edit, restoring the files it wrote. Without it, a mis-drop silently edits saved sets.
+- Copies are templates, as in stage A.
+
+**Restaged plan:**
+- Stage B becomes the CLI only: `new-set` (issue 24) and `open` (issue 25).
+- New stage C is the GUI library tree with drag and drop, plus the GUI forms of "New set from URLs…", "Open in browser" and "Deploy window", which belong in the new pane rather than in today's list. Stage C rests on stage B's `open`.
+
+**Not proposed:** multiple library folders; tags or search; links between sets; a command channel into the GUI.
+
+**Verification:** offscreen Qt tests driving each drop (library to library, main tree to library, library to main tree), checking the files on disk after each; undo restoring them; rename and delete. Then a check by hand in the real GUI, since synthesized drag events do not prove that a real drag feels right.
+
+<!-- Entry-ID: 01M9Q31GZMF74WJGKZ6ANFYZJE -->
