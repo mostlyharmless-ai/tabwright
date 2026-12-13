@@ -356,3 +356,18 @@ Spec: planner-architecture
 **Stage 2.** Open on its own thread: agent-usage-stage-2-reads:0 (01M9PKMSV0A9EXMQQKYW4EMQTJ), "CHARTER — stage 2, narrow reads and selection by name: find, list PATH, tab paths, selectors". It covers issues 7, 8 and 9.
 
 <!-- Entry-ID: 01M9PKNK7GDNTJ7Z5KX5Q69CXF -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:14:47Z
+Index: 9
+Role: scribe
+Type: Note
+Title: Stage 1 (safety) closed
+
+Spec: planner-architecture
+
+Stage 1 is closed: agent-usage-stage-1-safety:11 (01M9PSR0EJSMJ1XFJ8JCWWJQZA), "Closure — stage 1, safety: PR #14 merged as 8ef2fa7, guard confirmed running in the working browser". The companion in the working browser was reloaded and reports 0.1.2 with the guard.
+
+Stage 2 is in review: pull request 15 at `2809693`, per agent-usage-stage-2-reads:0 (01M9PKMSV0A9EXMQQKYW4EMQTJ); merge waits on Caleb's approval. Stages 3 and 4 are not open.
+
+<!-- Entry-ID: 01M9PSRH7MRNB4NX0ATESE0JFM -->
