@@ -104,6 +104,25 @@ of tabs whose URL exists nowhere else).
    instruction string names the schema resource, the dry-run habit and the close guard.
    The CLI itself is unchanged.
 
+8. **Group-preserving reconcile** (2026-12-12): stage 4 measured the old apply on a scratch
+   profile: tabs moved and nothing reloaded, but every group was re-created on every apply,
+   leaving about one orphaned record per group per apply in Brave's saved-tab-group store
+   (`Sync Data/LevelDB`, `saved_tab_group-dt-*`), which persisted across restarts. The
+   companion (0.1.3) now keeps a group whose id names a live group in the same window:
+   only tabs changing group are ungrouped, tabs are moved, kept groups get their members
+   re-added and strays ejected, new groups are created, and properties are updated only
+   when they differ from the group's current state. Each window is then read back, and a
+   mismatch triggers the old rebuild for that window, reported in the result. Verified on
+   scratch Brave profiles with a debug port as observer: twelve scripted edits (recolour,
+   rename, collapse, tab between groups, tab out, tab in, group reorder, new group,
+   dissolve, close, open, no change) all matched, every surviving group kept its id, no
+   page reloaded, no fallback was needed; a group moved to another window and back was
+   created each time, as designed; with the check forced to fail, all twelve matched
+   through the fallback. Fourteen applies left 3 orphaned records where five old-style
+   applies had left 200. Found on the way: Chrome expands a collapsed group that holds the
+   active tab, so a session asking for both cannot be honoured; the old apply had the same
+   limit.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default

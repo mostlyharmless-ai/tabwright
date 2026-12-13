@@ -196,6 +196,19 @@ def test_guard_refuses_unseen_closes_and_dry_run_says_so(tmp_path, monkeypatch, 
     assert _run(["dedupe", "--live", "--apply"]) == "" and len(applied) == 3
 
 
+def test_apply_reports_groups_kept_created_and_fallback(tmp_path, monkeypatch, capsys):
+    reports = iter([{"kept": 3, "created": 1, "fallback": 0}, {"kept": 0, "created": 4, "fallback": 1}])
+
+    def apply(m):
+        return {**m["session"], "extra": {**m["session"]["extra"], "reconcile": next(reports)}}
+
+    bridge(tmp_path, monkeypatch, {"snapshot": lambda m: _live(1, 2), "apply": apply})
+    cli.main(["dedupe", "--live", "--apply"])
+    assert capsys.readouterr().err.strip().endswith("groups kept 3, created 1")
+    cli.main(["dedupe", "--live", "--apply"])
+    assert "groups kept 0, created 4; 1 window(s) rebuilt by the fallback" in capsys.readouterr().err
+
+
 def test_version(capsys):
     assert _run(["--version"]) == "0" and capsys.readouterr().out.startswith("tabwright 0.")
 

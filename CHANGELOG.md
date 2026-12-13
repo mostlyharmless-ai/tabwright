@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Companion 0.1.3: a live apply keeps existing groups and edits them in place instead of
+  dissolving and rebuilding every group. Group ids now survive an apply, and Brave's
+  saved-tab-group store no longer gains an orphaned record per group per apply. Each window
+  is checked after the apply and rebuilt the old way if it does not match; the CLI reports
+  groups kept and created and any fallback. Reload the extension after upgrading.
+
 - MCP: `run` is read-only and refuses anything that writes, controls a process, changes the
   library or an extension, reaches the network, or would block the server. Those go through
   `push` or the new `apply` tool, both annotated destructive. `snapshot` reads the running

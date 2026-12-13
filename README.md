@@ -157,9 +157,15 @@ tabwright live extension <id> --disable
 The extension (`src/tabwright/extension`, MV3, permissions `tabs tabGroups management
 nativeMessaging`) connects to the native messaging host `tabwright.native_host`, which
 the browser launches. The host listens on `$XDG_RUNTIME_DIR/tabwright/<browser>.sock`
-and relays one JSON request per connection. Reconcile rules on apply: tabs, groups and
-windows carrying ids in `extra` are moved and regrouped; nodes without ids are created;
-live tabs absent from the session are closed.
+and relays one JSON request per connection. Reconcile rules on apply: tabs and windows
+carrying ids in `extra` are reused and tabs are moved, never reloaded; a group carrying the
+id of a live group in the same window is kept and edited in place (title, colour, collapsed
+state, members), so group ids survive an apply; other groups are created; live tabs absent
+from the session are closed. The companion then reads each window back, and a window that
+does not match the session is rebuilt group by group, and reported as such (`applied live:
+... groups kept N, created M; K window(s) rebuilt by the fallback`). A group moved to
+another window is created there. Chrome will not keep the active tab inside a collapsed
+group: a session asking for both gets the group expanded.
 
 A live snapshot records the tabs it saw. Apply takes a fresh look first and refuses (exit 1)
 if it would close a tab the session never saw: one opened since the snapshot, or any open

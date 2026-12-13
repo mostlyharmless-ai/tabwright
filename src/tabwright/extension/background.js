@@ -38,9 +38,12 @@ async function handle(msg) {
       return { id: chrome.runtime.id, version: chrome.runtime.getManifest().version, guard: true };
     case "snapshot":
       return snapshot();
-    case "apply":
-      await apply(msg.session, !!msg.replace);
-      return snapshot();
+    case "apply": {
+      const report = await apply(msg.session, !!msg.replace);
+      const after = await snapshot();
+      after.extra.reconcile = report;
+      return after;
+    }
     case "extensions":
       return (await chrome.management.getAll()).map(extInfo);
     case "set_extension":
@@ -96,8 +99,9 @@ async function snapshot() {
   return { kind: "session", windows, browser: "", extra: { live: true } };
 }
 
-// Reconcile the browser to `session`. Tabs/groups/windows carrying ids are reused (moved,
-// regrouped); nodes without ids are created; live tabs absent from the session are closed.
+// Reconcile the browser to `session`. Tabs, groups and windows carrying ids are reused: tabs
+// are moved, kept groups keep their id and are edited in place; nodes without ids are created;
+// live tabs absent from the session are closed. Returns {kept, created, fallback} counts.
 // Only normal windows are in play, the set `snapshot` reports: a popup or app window is never
 // touched. Before anything changes, a close of a tab outside `session.extra.seen` (the tabs
 // the session's snapshot saw) is refused unless `replace`; checked here, on the tabs about
@@ -115,9 +119,35 @@ async function apply(session, replace) {
       throw new Error(`refused: applying would close ${unseen.length} open tab(s) this session never saw`);
   }
   const liveWins = new Set((await chrome.windows.getAll({ windowTypes: ["normal"] })).map((w) => w.id));
+  const liveGroups = new Map((await chrome.tabGroups.query({})).map((g) => [g.id, g]));
+  const report = { kept: 0, created: 0, fallback: 0 };
   const keep = new Set();
-  const groupedNow = [...liveTabs.values()].filter((t) => t.groupId !== -1).map((t) => t.id);
-  if (groupedNow.length) await chrome.tabs.ungroup(groupedNow);
+
+  // Kept groups: a session group naming a live group in the same, existing window. A group id
+  // claimed twice is kept once. Every other session group is created new.
+  const keptGroup = new Map(); // session group node -> live group id
+  for (const w of session.windows) {
+    const winId = w.extra && w.extra.windowId;
+    for (const it of w.items) {
+      const gid = it.kind === "group" && it.tabs.length && it.extra && it.extra.groupId;
+      const live = liveGroups.get(gid);
+      if (live && live.windowId === winId && liveWins.has(winId) && ![...keptGroup.values()].includes(gid))
+        keptGroup.set(it, gid);
+    }
+  }
+  // Ungroup only tabs whose group changes: leaving for loose, for a new group, for another kept
+  // group, or about to be closed. Tabs staying in their kept group are left alone.
+  const desired = new Map(); // live tab id -> kept live group id, or -1
+  for (const w of session.windows)
+    for (const it of w.items)
+      for (const t of it.kind === "group" ? it.tabs : [it]) {
+        const id = t.extra && t.extra.tabId;
+        if (liveTabs.has(id)) desired.set(id, it.kind === "group" ? keptGroup.get(it) ?? -1 : -1);
+      }
+  const leaving = [...liveTabs.values()]
+    .filter((t) => t.groupId !== -1 && (desired.get(t.id) ?? -1) !== t.groupId)
+    .map((t) => t.id);
+  if (leaving.length) await chrome.tabs.ungroup(leaving);
 
   for (const w of session.windows) {
     const flat = []; // [{tab, groupNode|null}]
@@ -139,27 +169,73 @@ async function apply(session, replace) {
       first.extra = { ...(first.extra || {}), tabId: t0.id };
       liveTabs.set(t0.id, t0);
     }
-    for (let i = 0; i < flat.length; i++) {
-      const t = flat[i].tab;
-      let id = t.extra && t.extra.tabId;
-      if (liveTabs.has(id)) {
-        const live = liveTabs.get(id);
-        if (live.windowId !== winId || live.index !== i) await chrome.tabs.move(id, { windowId: winId, index: i });
-        if (!!live.pinned !== !!t.pinned) await chrome.tabs.update(id, { pinned: !!t.pinned });
-      } else {
-        const nt = await chrome.tabs.create({ windowId: winId, url: t.url, index: i, pinned: !!t.pinned, active: false });
-        id = nt.id;
-        t.extra = { ...(t.extra || {}), tabId: id };
-        liveTabs.set(id, nt);
+    const place = async () => {
+      for (let i = 0; i < flat.length; i++) {
+        const t = flat[i].tab;
+        let id = t.extra && t.extra.tabId;
+        if (liveTabs.has(id)) {
+          const live = await chrome.tabs.get(id); // fresh: an unneeded move can disturb a group
+          if (live.windowId !== winId || live.index !== i) await chrome.tabs.move(id, { windowId: winId, index: i });
+          if (!!live.pinned !== !!t.pinned) await chrome.tabs.update(id, { pinned: !!t.pinned });
+        } else {
+          const nt = await chrome.tabs.create({ windowId: winId, url: t.url, index: i, pinned: !!t.pinned, active: false });
+          id = nt.id;
+          t.extra = { ...(t.extra || {}), tabId: id };
+          liveTabs.set(id, nt);
+        }
+        keep.add(id);
       }
-      keep.add(id);
-    }
-    for (const g of w.items.filter((it) => it.kind === "group" && it.tabs.length)) {
-      // Groups were all dissolved above (an emptied group ceases to exist), so every group is
-      // recreated; the snapshot returned after apply carries the fresh ids.
+    };
+    const groups = w.items.filter((it) => it.kind === "group" && it.tabs.length);
+    const style = async (gid, g) => {
+      const want = { title: g.title || "", color: g.color || "grey", collapsed: !!g.collapsed };
+      const was = await chrome.tabGroups.get(gid); // as it is now: a move can expand a group
+      if (was.title !== want.title || was.color !== want.color || was.collapsed !== want.collapsed)
+        await chrome.tabGroups.update(gid, want);
+    };
+    await place();
+    const groupOf = new Map(); // session group node -> live group id after this pass
+    for (const g of groups) {
       const tabIds = g.tabs.map((t) => t.extra.tabId);
-      const gid = await chrome.tabs.group({ tabIds, createProperties: { windowId: winId } });
-      await chrome.tabGroups.update(gid, { title: g.title || "", color: g.color || "grey", collapsed: !!g.collapsed });
+      let gid = keptGroup.get(g);
+      // Firefox takes a moved tab out of its group, so the moves above can empty and delete a
+      // kept group. One that no longer exists is created new.
+      if (gid !== undefined && !(await chrome.tabGroups.get(gid).catch(() => null))) {
+        keptGroup.delete(g);
+        gid = undefined;
+      }
+      if (gid !== undefined) {
+        // Re-add members a move pushed out, then eject tabs a move pulled in.
+        await chrome.tabs.group({ groupId: gid, tabIds });
+        const extra = (await chrome.tabs.query({ groupId: gid })).filter((t) => !tabIds.includes(t.id));
+        if (extra.length) await chrome.tabs.ungroup(extra.map((t) => t.id));
+        report.kept++;
+      } else {
+        gid = await chrome.tabs.group({ tabIds, createProperties: { windowId: winId } });
+        report.created++;
+      }
+      groupOf.set(g, gid);
+      await style(gid, g);
+    }
+    // Self-check: Chrome does not document what a move into or out of a group's range does to
+    // membership, so read the window back. A window that differs is rebuilt the old way.
+    const want = flat.map((f) => [f.tab.extra.tabId, f.group ? groupOf.get(f.group) : -1]);
+    const got = (await chrome.tabs.query({ windowId: winId }))
+      .sort((x, y) => x.index - y.index)
+      .filter((t) => keep.has(t.id))
+      .map((t) => [t.id, t.groupId]);
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      report.fallback++;
+      const keptHere = groups.filter((g) => keptGroup.has(g)).length; // re-created below, so not kept
+      report.kept -= keptHere;
+      report.created += keptHere;
+      const grouped = (await chrome.tabs.query({ windowId: winId })).filter((t) => t.groupId !== -1);
+      if (grouped.length) await chrome.tabs.ungroup(grouped.map((t) => t.id));
+      await place();
+      for (const g of groups) {
+        const gid = await chrome.tabs.group({ tabIds: g.tabs.map((t) => t.extra.tabId), createProperties: { windowId: winId } });
+        await chrome.tabGroups.update(gid, { title: g.title || "", color: g.color || "grey", collapsed: !!g.collapsed });
+      }
     }
     const active = flat.find((f) => f.tab.active);
     if (active) await chrome.tabs.update(active.tab.extra.tabId, { active: true });
@@ -174,4 +250,5 @@ async function apply(session, replace) {
   }
   const close = [...liveTabs.keys()].filter((id) => !keep.has(id));
   if (close.length) await chrome.tabs.remove(close);
+  return report;
 }
