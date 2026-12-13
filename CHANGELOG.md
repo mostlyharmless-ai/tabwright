@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `open NAME...` opens named sets as a new window (or one each with `--separate`) in the
+  running browser, adding to it and changing nothing else; `--dry-run` shows what opens.
+  Companion 0.1.4 does this with an append-only request that never reads or moves existing
+  tabs; with an older companion, `open` falls back to a reconcile and says so. Reload the
+  extension after upgrading.
+- `new-set NAME --group TITLE | --window URL...` makes a named set from URLs (or `-` to read
+  them from stdin).
+
 - Named sets are templates: saving and loading drop the running browser's ids, so applying
   a set opens copies instead of moving open tabs. Older sets are stripped when loaded.
 - `save` refuses to replace an existing set without `--force`; the GUI asks first.

@@ -35,13 +35,19 @@ async function handle(msg) {
     case "ping":
       // `guard` comes from this script, not the manifest: a browser can keep running a cached
       // older script under a newer manifest version.
-      return { id: chrome.runtime.id, version: chrome.runtime.getManifest().version, guard: true };
+      return { id: chrome.runtime.id, version: chrome.runtime.getManifest().version, guard: true, open: true };
     case "snapshot":
       return snapshot();
     case "apply": {
       const report = await apply(msg.session, !!msg.replace);
       const after = await snapshot();
       after.extra.reconcile = report;
+      return after;
+    }
+    case "open": {
+      const report = await openWindows(msg.windows || []);
+      const after = await snapshot();
+      after.extra.opened = report;
       return after;
     }
     case "extensions":
@@ -268,5 +274,44 @@ async function apply(session, replace) {
   }
   const close = [...liveTabs.keys()].filter((id) => !keep.has(id));
   if (close.length) await chrome.tabs.remove(close);
+  return report;
+}
+
+// Append windows: each is created with its tabs, groups and size. Nothing that exists is read,
+// moved or closed, so a concurrent edit elsewhere in the browser cannot be undone.
+async function openWindows(windows) {
+  const report = { windows: [], tabs: 0, groups: 0 };
+  for (const w of windows) {
+    const flat = [];
+    for (const it of w.items) {
+      if (it.kind === "group") for (const t of it.tabs) flat.push({ tab: t, group: it });
+      else flat.push({ tab: it, group: null });
+    }
+    if (!flat.length) continue;
+    const win = await chrome.windows.create({ url: flat[0].tab.url, focused: false });
+    const ids = [(await chrome.tabs.query({ windowId: win.id }))[0].id];
+    for (let i = 1; i < flat.length; i++) {
+      const t = flat[i].tab;
+      ids.push((await chrome.tabs.create({ windowId: win.id, url: t.url, index: i, active: false })).id);
+    }
+    for (let i = 0; i < flat.length; i++) if (flat[i].tab.pinned) await chrome.tabs.update(ids[i], { pinned: true });
+    for (const g of w.items.filter((it) => it.kind === "group" && it.tabs.length)) {
+      const tabIds = flat.map((f, i) => (f.group === g ? ids[i] : null)).filter((id) => id !== null);
+      const gid = await chrome.tabs.group({ tabIds, createProperties: { windowId: win.id } });
+      await chrome.tabGroups.update(gid, { title: g.title || "", color: g.color || "grey", collapsed: !!g.collapsed });
+      report.groups++;
+    }
+    const active = flat.findIndex((f) => f.tab.active);
+    if (active >= 0) await chrome.tabs.update(ids[active], { active: true });
+    if (w.geometry) {
+      const g = w.geometry;
+      const upd = g.state && g.state !== "normal"
+        ? { state: g.state }
+        : { left: g.x, top: g.y, width: g.width, height: g.height, state: "normal" };
+      try { await chrome.windows.update(win.id, upd); } catch (e) { /* bounds refused: keep going */ }
+    }
+    report.windows.push(win.id);
+    report.tabs += ids.length;
+  }
   return report;
 }

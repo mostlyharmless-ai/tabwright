@@ -143,6 +143,16 @@ of tabs whose URL exists nowhere else).
    asks. The GUI's 2-second poll re-reads the library when `library.signature()` (names and
    mtimes) changes, keeping the selection.
 
+12. **Open sets as a new window** (2026-12-13, library stage B): `tabwright open` sends the
+   companion (0.1.4) an `open` request carrying only the new windows; the companion creates
+   them (tabs, pinned, groups with title/colour/collapsed, active tab, size) and reads,
+   moves and closes nothing that exists, so an edit made elsewhere at the same moment
+   cannot be undone. An older companion refuses the request and `open` falls back to
+   read-append-apply, with a warning. Verified on scratch Brave and Firefox: the original
+   window's tabs and groups unchanged. The desktop gives the new window focus even though
+   the companion asks it not to; that is the only change seen to an existing window.
+   `new-set` makes a group or window set from URLs.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default
