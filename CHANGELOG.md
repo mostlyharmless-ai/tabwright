@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- With identical tabs in a session (same URL, title and flags), the GUI main tree's drag,
+  drop, ungroup and group-tabs, and the CLI's `drop`, `move` and `color`, could act on a twin
+  instead of the tab named. They now match the node itself.
+
 - GUI library pane is a tree of every set's windows, groups and tabs, edited by drag and
   drop (within the library, from the main tree, into the main tree), rename in place,
   right-click actions (Open in browser, Duplicate, Colour, Rename, Delete, New set from

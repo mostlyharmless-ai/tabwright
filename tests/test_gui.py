@@ -7,6 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
+from tabwright import model
 from tabwright.gui import NODE, MainWindow, move_node
 from tests.test_snss import sample
 
@@ -80,3 +81,35 @@ def test_apply_bridge_asks_again_only_for_the_close_guard(app, monkeypatch):
     monkeypatch.setattr(gui.live, "apply", down)
     w.apply_bridge()
     assert len(asked) == 1  # the usual confirmation, and no offer to override a bridge failure
+
+
+def test_main_tree_acts_on_the_named_twin(app, monkeypatch):
+    from tests.test_cli import _twins
+
+    w = MainWindow()
+    s = _twins()
+    w.set_session(s, "test")
+    grouped = s.windows[0].items[1].tabs[0]
+    assert w.path_of(grouped) == "w0/g1/t0" and w.path_of(s.windows[0].items[3]) == "w0/t3"
+    assert move_node(s, grouped, s.windows[1], 1)  # dragged to the other window
+    assert s.windows[0].items[1].tabs == [] and len(s.windows[0].tabs()) == 3
+
+    s = _twins()
+    w.set_session(s, "test")
+    w.drop([s.windows[0].items[1].tabs[0]])
+    assert s.windows[0].items[1].tabs == [] and len(s.windows[0].tabs()) == 3
+
+    s = _twins()
+    s.windows[0].items.append(model.Group("G", tabs=[model.Tab("https://x/", "X")]))  # an equal group
+    w.set_session(s, "test")
+    second = s.windows[0].items[4]
+    w.ungroup([second])
+    assert isinstance(s.windows[0].items[1], model.Group)  # the first, equal group is untouched
+
+    s = _twins()
+    w.set_session(s, "test")
+    monkeypatch.setattr("tabwright.gui.QInputDialog.getText", lambda *a, **k: ("new", True))
+    w.group_tabs([s.windows[0].items[1].tabs[0]])  # the grouped X
+    assert s.windows[0].items[1].tabs == [] and [
+        t.url for t in s.windows[0].items if isinstance(t, model.Tab)
+    ] == ["https://x/", "https://y/", "https://x/"]

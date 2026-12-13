@@ -149,14 +149,14 @@ def cmd_drop(a):
             elsewhere |= {t.url for t in target.tabs()}
             rescued = [t for t in node.tabs() if t.url not in elsewhere]
             target.items.extend(rescued)
-        s.windows.remove(node)
+        model.remove(s.windows, node)
     else:
         for w in s.windows:
-            if node in w.items:
-                w.items.remove(node)
+            if model.contains(w.items, node):
+                model.remove(w.items, node)
             for g in w.groups():
-                if node in g.tabs:
-                    g.tabs.remove(node)
+                if model.contains(g.tabs, node):
+                    model.remove(g.tabs, node)
     note = "\n".join(f"rescued to {a.rescue_to}: {t.url}" for t in rescued)
     emit(s, a, note)
 

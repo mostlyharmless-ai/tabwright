@@ -140,6 +140,23 @@ def loads(text: str) -> Node:
     return from_dict(json.loads(text))
 
 
+# Nodes are dataclasses, so two tabs with the same URL, title and flags are equal. Finding,
+# indexing or removing one by value can pick its twin; these match the very object instead.
+def index_of(seq: list, node: Node) -> int:
+    for i, x in enumerate(seq):
+        if x is node:
+            return i
+    raise ValueError("node not in list")
+
+
+def contains(seq: list, node: Node) -> bool:
+    return any(x is node for x in seq)
+
+
+def remove(seq: list, node: Node) -> None:
+    del seq[index_of(seq, node)]
+
+
 def walk(session: Session):
     """Every window, group and tab with its canonical path, in tab-strip order."""
     for wi, w in enumerate(session.windows):
