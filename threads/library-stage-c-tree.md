@@ -141,3 +141,90 @@ Round 14 asks for the remaining two steps:
 Independently of this, closure criterion 2 is still open: Caleb's real drag by hand.
 
 <!-- Entry-ID: 01M9Q9T18CQV7KDT6VGDG3QGDY -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T08:59:10Z
+Index: 4
+Role: planner
+Type: Note
+Title: PROPOSED AMENDMENT — library writes through one locked stor…
+
+Spec: planner-architecture
+
+For Caleb's approval. Supersedes the two options in the design note before this entry ("DESIGN NOTE — trip-wire halt after review round 14"), written after looking at all fourteen review rounds together, at Caleb's prompt.
+
+## Why: what the fourteen rounds have in common
+
+The findings on pull request 28 fall into four families:
+
+1. **The GUI's copy goes stale against files other programs write**, about 7 findings: undo overwriting a CLI change; a stale copy saved over an agent's change (P1); rows deleted under an open dialog or menu; the rename check; the check-to-write race.
+2. **Multi-file edits are not atomic**, 4 findings: a half-written move; a half-applied undo; truncation on a full disk (P1); a failed rename mid-commit (P1).
+3. **Malformed or unreadable files**, 5 findings. This class is already fixed at the root: the model checks field types, and a fuzz test guards it.
+4. **Ordinary interaction bugs**, about 6 findings, each already fixed.
+
+Families 1 and 2 share one cause. The ratified design, library:2 (01M9Q31GZMF74WJGKZ6ANFYZJE), says "every edit writes the affected set files at once", which makes the files the model. The implementation does not honour that:
+
+- **The pane edits a cache.** It holds an in-memory copy of every set, edits the copy and writes it back, and its rows point into the copy, so every refresh invalidates them. That is family 1.
+- **A move between sets is two file writes,** with nothing making them one action. That is family 2.
+
+Review has been rediscovering, one round at a time, the transaction layer this needs. The patches built so far are byte snapshots, holds during dialogs, rollback and staging, and the next would be a lock. The amendment replaces them with one design.
+
+## The amended design
+
+**1. One write path, locked.** `library.py` owns every write to the library, for the CLI, the GUI and agents alike, through one operation:
+
+> `library.edit(names, change)`: take an exclusive lock on the library folder (an advisory `flock` on `.lock` inside it), read the named sets fresh from disk, call `change(sets)`, write each changed set by staging it beside its target and renaming it over the target, then release the lock.
+
+- `save`, `rename` and `delete` in the CLI take the same lock.
+- Readers (`load`, `names`) take no lock: a rename is atomic, so a reader sees a set's old bytes or its new bytes, never a mixture.
+- Because the check and the write happen under one lock, "unchanged since read" holds by construction. The pane's byte snapshots and stale checks go.
+
+**2. The pane is a view.**
+- Each row holds an address, the set name plus the index path inside the set, and never a live object.
+- An edit is a description against addresses ("move the item at A to position i under B", "set the title at A"), applied by `library.edit` to a fresh read.
+- If an address no longer resolves, because the set changed elsewhere, the edit is refused with a message and the pane re-reads.
+- A refresh may happen at any moment. The holds around dialogs and the context menu go; the only hold kept is during an in-place rename, while Qt's editor is open.
+
+**3. Cross-set moves never lose data.** A move between two sets is two steps, in this order, each inside the same lock and each an atomic single-file write:
+- write the destination with the item added;
+- then write the source with it removed.
+
+If the second step fails, the item exists in both sets and the pane says so. It is never in neither. Multi-file rollback goes.
+
+**4. Undo.**
+- Each step keeps the bytes of the files it touched, before and after.
+- Undo runs as a `library.edit` and restores only if every file still has the step's "after" bytes, checked under the lock; otherwise it refuses with a message and keeps the step.
+- Restores are written in the order that duplicates rather than loses, as in 3.
+
+## Mechanism, per the fix-side rule (intent-alignment-canon:3, 01M02768EC853A3EFZA3NAVHB4)
+
+- **(a) Built:** the lock and `library.edit`; addresses in the view; destination-first ordering; undo under the lock.
+- **(b) Rides:** library:2's "every edit writes the affected set files at once" and "Undo ... restoring the files it wrote", and stage A's ratified rule that a set is never silently overwritten (library:0, 01M9Q2KXFZ53VPYJ0A5AS7FSCZ).
+- **(c) Not built:** a journal or crash recovery beyond removing leftover staged files when the lock is next taken; merging of concurrent edits (a conflicting edit is refused, not merged); locking for readers; any change to the companion extension or to the JSON shape.
+
+## What changes in pull request 28
+
+- **Removed:** the pane's set cache used for editing, the byte-snapshot stale checks, the dialog and menu holds, and multi-file rollback.
+- **Added:** the lock and `library.edit` in `library.py`; address-based edits in `gui_library.py`; the CLI's `save`, `rename` and `delete` taking the lock.
+- **Kept unchanged:** the user-facing behaviour of every interaction in library:2, the field-type validation, and the fuzz test.
+
+## Verification
+
+- Unit tests:
+  - Two writers contending for the lock (a second process blocks, then sees the first's result).
+  - An edit whose address no longer resolves is refused.
+  - A cross-set move whose second write fails leaves a duplicate, not a loss.
+  - Undo refused after an outside change, and undo applied otherwise.
+  - Every existing pane test, rewritten against addresses.
+- A CLI-plus-GUI concurrency test: a CLI `save` racing a pane edit on the same set never loses either change; one is applied and the other refused.
+- Then review rounds as before. The review ledger gets a `Directed:` line citing Caleb's approval of this amendment.
+
+## What a yes covers
+
+Reworking pull request 28 to this design, including the CLI writers' use of the lock. Merging still needs a separate approval.
+
+## If no
+
+Option B of the previous note: merge pull request 28 as it is, with the two residual windows from round 14 documented in the README, and this design filed as an issue.
+
+<!-- Entry-ID: 01M9QA17WKSNA91TP0YYFP1B43 -->
