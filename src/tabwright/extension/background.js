@@ -144,8 +144,16 @@ async function apply(session, replace) {
         const id = t.extra && t.extra.tabId;
         if (liveTabs.has(id)) desired.set(id, it.kind === "group" ? keptGroup.get(it) ?? -1 : -1);
       }
+  // Stage incoming members first, so a kept group whose every member is replaced is never
+  // emptied (and deleted) by the ungroup below.
+  const staged = new Set();
+  for (const gid of new Set(keptGroup.values())) {
+    const incoming = [...liveTabs.values()].filter((t) => desired.get(t.id) === gid && t.groupId !== gid);
+    if (incoming.length) await chrome.tabs.group({ groupId: gid, tabIds: incoming.map((t) => t.id) });
+    for (const t of incoming) staged.add(t.id);
+  }
   const leaving = [...liveTabs.values()]
-    .filter((t) => t.groupId !== -1 && (desired.get(t.id) ?? -1) !== t.groupId)
+    .filter((t) => !staged.has(t.id) && t.groupId !== -1 && (desired.get(t.id) ?? -1) !== t.groupId)
     .map((t) => t.id);
   if (leaving.length) await chrome.tabs.ungroup(leaving);
 
