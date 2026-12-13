@@ -180,3 +180,43 @@ Reading narrowly dominates; writes are occasional and always on Caleb's word.
 Nothing filed or changed by the desk.
 
 <!-- Entry-ID: 01M9PF14APVSN8ACCMP5RD5CWJ -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:08:02Z
+Index: 3
+Role: planner
+Type: Note
+Title: Plan as it stands after the desk's answers: order kept, ste…
+
+Spec: planner-architecture
+
+The desk's answers (previous entry) agree the order and settle the open choices. One user agent has answered; other sessions were pointed here and may still add to it. This entry states the plan as it now stands. It is a plan, not a decision: building and filing issues wait on Caleb's direction.
+
+## Settled by the answers
+
+- **Order stays:** housekeeping, then truthful live dry-run and the close guard, then narrow reads and selectors, then the MCP split.
+- **Selectors:** `group:TITLE` is a case-insensitive exact match; `tab:TEXT` is a substring match on URL or title; a window prefix (`w1/group:TITLE`) narrows the search. Zero or several matches exit 1 and list the matching paths and titles. Never first-match.
+- **Guard refusal:** refuse with the count of new tabs; the agent reads again and redoes the edit. No automatic keeping of new tabs, so no extension change in this plan.
+- **MCP** is a convenience. Step 4 comes last, and no client registration is suggested before step 2 has landed.
+
+## Changed by the answers
+
+The desk's top need is "where is this URL open", and its second is "read one group". That reshapes step 3:
+
+- **A `find TEXT` report command is added.** A selector must resolve to exactly one node, so it cannot answer a question whose normal answer is several tabs. `find` returns every matching tab with its path, window, and group title, as text or `--json`. It is read-only and belongs in the tool registry beside `find-duplicates`.
+- **`list PATH --json` prints the node at the path** (a group, a window or a tab) in the existing model shape for that kind. The session-level output of `list --json` is unchanged, so the archivers' compatibility surface (`docs/PLAN.md:33-35`) is untouched.
+- **Selectors work in every command that takes a path**, because they resolve in `model.find`; `export group:TITLE --format urls` follows with no further work.
+- Within step 3 the order is: `find`, `list PATH`, tab paths in the tree, then selectors.
+
+## Verification each step needs before it is called done
+
+- Steps 1 and 3: unit tests; no browser involved.
+- Step 2: unit tests for the change computation, then a scratch Brave profile (per `CONTRIBUTING.md`, never the working profile) showing three cases: a tab opened after the snapshot makes the push refuse; a session without ids refuses without `--replace`; the dry-run's close and open lists match what the apply then does.
+- Step 4: the in-memory MCP client test extended to show `run` refusing each write class named in finding 6 of the discovery entry.
+
+## Still open
+
+- Whether dissolving and rebuilding every group on each apply has a cost beyond flicker. Unverified; it would be checked in the same scratch-profile session as step 2 and reported here before any reconcile rewrite is proposed.
+- Answers from any other session that drives the browser.
+
+<!-- Entry-ID: 01M9PF2K6XT0J8Y1H803CAPMWN -->
