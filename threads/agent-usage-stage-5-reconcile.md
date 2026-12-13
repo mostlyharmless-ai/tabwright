@@ -125,3 +125,32 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/18, branch `ag
 **Merge:** waits on review and on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9PWFNB3X2GH1GYAP723EQGZ -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:13:45Z
+Index: 4
+Role: implementer
+Type: Note
+Title: DEVIATIONS — review rounds 1 to 3: staging of incoming memb…
+
+Spec: implementer-code
+
+Charter: agent-usage-stage-5-reconcile:0 (01M9PVXE0MRVQCZJY1HSSZTX8C). Adds to agent-usage-stage-5-reconcile:2 (01M9PWEDRN2JC1708R6PQJQGCY).
+
+**What review found, round by round.** Each finding was real, and each of the first two fixes opened the next:
+1. P2. A kept group whose every member is replaced was emptied by the first ungroup, so Chrome deleted and re-created it. Fixed by staging incoming members before ungrouping outgoing ones (`d9e957d`).
+2. P2. Staging could delete a group that a later staging step targeted (two groups exchanging members), so the apply aborted halfway. Fixed by checking the group still exists before staging into it (`92733e2`).
+3. P1. Staging a tab that was another window's last tab closed that window before the placement pass needed it, so the apply aborted halfway.
+
+Three consecutive rounds with findings in the same step is the pattern intent-alignment-canon:3 (01M02768EC853A3EFZA3NAVHB4) warns about. The streak of P1 rounds is one, so the trip-wire has not fired. Instead of a third reactive patch, round 3 is answered by narrowing the mechanism.
+
+**Addition to mechanism step 2, stated per the fix-side rule.**
+- (a) Mechanism: before anything is ungrouped, live tabs bound for a kept group, and already in that group's window, are added to it. A kept group that no longer exists is skipped.
+- (b) Rides: step 2's purpose, "Tabs staying in their kept group are left alone", and step 1's "a kept group ... names a live group". A group that was deleted no longer qualifies.
+- (c) Not built: staging across windows. Tabs arriving from another window come in the placement pass, as before, so a kept group whose every new member comes from another window is re-created. This is a narrowing of group-id survival, not of correctness.
+
+**Addition beyond the charter: a pre-existing defect fixed.** When a window's last tab moved to another window, Chrome closed the source window, and the placement pass then tried to fill the closed window and aborted halfway. This predates stage 5; the old apply had it. The pass now checks that a session window still exists and creates it new if not.
+
+**Verified** on fresh scratch Brave profiles. Four multi-window cases matched: round 3's own example, a tab joining a group in another window, a window's last tab leaving it, and a group whose members all come from another window. The fourteen single-window edits all matched, including an exchange of all members between two groups. Firefox was not re-run after the round 2 and round 3 changes.
+
+<!-- Entry-ID: 01M9PX4GD9H1ZRT3D3C00M2GJD -->
