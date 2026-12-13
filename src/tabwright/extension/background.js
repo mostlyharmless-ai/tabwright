@@ -149,7 +149,10 @@ async function apply(session, replace) {
   const staged = new Set();
   for (const gid of new Set(keptGroup.values())) {
     const incoming = [...liveTabs.values()].filter((t) => desired.get(t.id) === gid && t.groupId !== gid);
-    if (incoming.length) await chrome.tabs.group({ groupId: gid, tabIds: incoming.map((t) => t.id) });
+    // Any membership change can delete a group (an exchange empties the other side): a group
+    // gone by now is skipped here and created new below.
+    if (!incoming.length || !(await chrome.tabGroups.get(gid).catch(() => null))) continue;
+    await chrome.tabs.group({ groupId: gid, tabIds: incoming.map((t) => t.id) });
     for (const t of incoming) staged.add(t.id);
   }
   const leaving = [...liveTabs.values()]
