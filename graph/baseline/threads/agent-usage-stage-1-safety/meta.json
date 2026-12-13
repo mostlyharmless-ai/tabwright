@@ -1,0 +1,11 @@
+{
+  "id": "thread:agent-usage-stage-1-safety",
+  "type": "thread",
+  "topic": "agent-usage-stage-1-safety",
+  "title": "agent-usage-stage-1-safety",
+  "status": "OPEN",
+  "ball": "Claude Code (calebjacksonhoward)",
+  "created": "2026-12-13T01:44:15Z",
+  "last_updated": "2026-12-13T01:44:15Z",
+  "entry_count": 1
+}
