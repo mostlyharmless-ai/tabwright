@@ -228,3 +228,37 @@ Reworking pull request 28 to this design, including the CLI writers' use of the 
 Option B of the previous note: merge pull request 28 as it is, with the two residual windows from round 14 documented in the README, and this design filed as an issue.
 
 <!-- Entry-ID: 01M9QA17WKSNA91TP0YYFP1B43 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T09:14:01Z
+Index: 5
+Role: implementer
+Type: Note
+Title: REWORK — pull request 28 rebuilt to the ratified amendment;…
+
+Spec: implementer-code
+
+Implements library-stage-c-tree:4 (01M9QA17WKSNA91TP0YYFP1B43), ratified by library:7 (01M9QAFZHWWMG0HWPG3H248M1C).
+
+**By point of the amended design:**
+1. **One write path, locked:** `library.locked()` (`flock` on `.lock`, clearing leftover staged files on entry) and `library.edit(names, change)`. `save`, `rename` and `delete` take the lock and return undo steps. Each file is written by staging and then renaming.
+2. **The pane is a view:** rows hold an address (set name and child indexes) and the node shown there. Every edit is a `change` against a fresh read, with `resolve` refusing an address that no longer leads to what was shown. Removed: the edit cache, byte snapshots, stale checks, dialog and menu holds, and multi-file rollback.
+3. **Destination-first:** `move_within` returns the target set first. A failure on the second write raises `library.Partial` carrying the step, which the pane records for undo while telling the user the item may be in two sets.
+4. **Undo:** `library.restore(step)` under the lock checks every file's "after" bytes, then writes in reverse order.
+
+**Readings, recorded as deviations:**
+- **Refresh during a drag.** The pane still skips refreshing while a drag from it is in progress, besides during an in-place rename, which the amendment names. A refresh mid-drag would empty the selection the drop reads. It is now a convenience, not a safety measure, since the drop resolves addresses against a fresh read anyway.
+- **Unreadable sets in `edit`** are passed to the change as `library.UNREADABLE`: deletable and replaceable, never editable.
+- **An address resolving to something different from what was shown is refused,** compared by value. The amendment says "If an address no longer resolves"; an index that now points at another item is treated as not resolving.
+
+**Verification:** 85 tests. The stage C GUI tests were rewritten against addresses, and these were added:
+- an edit merging with an outside change elsewhere in the same set;
+- an address now pointing elsewhere, refused;
+- a failed two-set move leaving a duplicate, with the destination written first;
+- a failed undo duplicating and keeping its step;
+- two writers on one set, serialized, with both changes surviving;
+- a save of a new name under contention, refused.
+
+The CLI's `save`, `rename` and `delete` were also exercised on a scratch copy of the library.
+
+<!-- Entry-ID: 01M9QAWEAEDF7NTNX92V5ZTVXN -->
