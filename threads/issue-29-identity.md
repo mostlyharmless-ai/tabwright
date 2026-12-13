@@ -63,3 +63,24 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/30, branch `is
 **Merge:** waits on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9QCSP7FXZ3RMN0RA2XKK6D8 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T09:51:04Z
+Index: 2
+Role: implementer
+Type: Closure
+Title: Closure — issue 29: PR #30 merged as 0e55fc6
+
+Spec: implementer-code
+
+Closed against issue-29-identity:0 (01M9QCK3CP1RBE9FX6TPNJNEP7).
+
+1. **One pull request closing issue 29, every named site tested with identical tabs.** Pull request 30, squash-merged at the reviewed head `08ce3b4` as `0e55fc6`; 90 tests; the two new tests fail on the old code; CI green. Issue 29 is closed.
+2. **Merged on Caleb's approval.** The workstation's main checkout is at `0e55fc6`, so the installed CLI and GUI have the fix.
+
+**Review:** one Codex round, with no findings. The tabwright repository has no open issues.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13: "fix issue 29", and, asked "Do you approve merging pull request 30?": "approve merge of PR 30".]
+
+<!-- Entry-ID: 01M9QD099NJW8J3KHJDB51MDWN -->
