@@ -73,23 +73,36 @@ def to_dict(node: Node) -> dict:
     d["kind"] = KINDS[type(node)]
     if isinstance(node, Window):
         d["items"] = [to_dict(i) for i in node.items]
+    elif isinstance(node, Group):
+        d["tabs"] = [to_dict(t) for t in node.tabs]
     elif isinstance(node, Session):
         d["windows"] = [to_dict(w) for w in node.windows]
     return d
 
 
 def from_dict(d: dict) -> Node:
+    """Build a node from its JSON form. Raises ValueError naming what is wrong.
+
+    Files written before group tabs carried a ``kind`` still load: a group's tabs, and any
+    node with a ``url`` and no ``kind``, are tabs."""
+    if not isinstance(d, dict):
+        raise ValueError(f"expected an object, got {type(d).__name__}")  # noqa: TRY004 - one error type for a bad file
     d = dict(d)
-    kind = d.pop("kind")
-    if kind == "tab":
-        return Tab(**d)
-    if kind == "group":
-        return Group(**{**d, "tabs": [from_dict({**t, "kind": "tab"}) for t in d["tabs"]]})
-    if kind == "window":
-        return Window(**{**d, "items": [from_dict(i) for i in d["items"]]})
-    if kind == "session":
-        return Session(**{**d, "windows": [from_dict(w) for w in d["windows"]]})
-    raise ValueError(f"unknown kind {kind!r}")
+    kind = d.pop("kind", "tab" if "url" in d else None)
+    try:
+        if kind == "tab":
+            return Tab(**d)
+        if kind == "group":
+            return Group(**{**d, "tabs": [from_dict({**t, "kind": "tab"}) for t in d["tabs"]]})
+        if kind == "window":
+            return Window(**{**d, "items": [from_dict(i) for i in d["items"]]})
+        if kind == "session":
+            return Session(**{**d, "windows": [from_dict(w) for w in d["windows"]]})
+    except KeyError as e:
+        raise ValueError(f"a {kind} needs {e.args[0]!r}") from None
+    except TypeError as e:  # an unknown or missing field
+        raise ValueError(f"bad {kind}: {e}") from None
+    raise ValueError(f"unknown kind {kind!r}" if kind else f"a node without a kind: {sorted(d)}")
 
 
 def dumps(node: Node) -> str:

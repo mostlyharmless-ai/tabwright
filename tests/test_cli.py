@@ -143,3 +143,45 @@ def test_find_reports_every_match_with_its_place(tmp_path, capsys):
     assert tools.find_tabs(_named(), text=None)["count"] == 7  # an empty GUI field: every tab
     code, out, _ = _cli(tmp_path, capsys, "find", "nowhere")
     assert code == "0" and out == ""
+
+
+def test_group_tabs_carry_kind_and_edited_json_loads(tmp_path, capsys):
+    d = model.to_dict(_named())
+    assert all(
+        t["kind"] == "tab"
+        for w in d["windows"]
+        for it in w["items"]
+        if it["kind"] == "group"
+        for t in it["tabs"]
+    )
+    # move a group tab out to the window, as an agent editing the JSON would
+    w0 = d["windows"][0]["items"]
+    w0.insert(2, w0[1]["tabs"].pop(0))
+    f = tmp_path / "e.json"
+    f.write_text(json.dumps(d))
+    cli.main(["list", "-f", str(f), "--tabs"])
+    assert "  w0/t2   repo | https://git.example/org/repo" in capsys.readouterr().out
+
+    # files from before this change: no kind on tabs, inside groups or loose
+    old = model.to_dict(_named())
+    for w in old["windows"]:
+        for it in w["items"]:
+            for t in it["tabs"] if it["kind"] == "group" else [it]:
+                t.pop("kind")
+    assert model.from_dict(old) == _named()
+
+    # a malformed session is reported as such, exit 1, not as a missing node
+    for bad, said in [
+        ({"kind": "session", "windows": [{"kind": "window"}]}, "a window needs 'items'"),
+        ({"kind": "session", "windows": [{"items": []}]}, "a node without a kind"),
+        ({"kind": "session", "windows": [{"kind": "window", "items": [{"kind": "tab"}]}]}, "bad tab"),
+        ({"kind": "planet"}, "unknown kind"),
+    ]:
+        f.write_text(json.dumps(bad))
+        with pytest.raises(SystemExit) as e:
+            cli.main(["list", "-f", str(f)])
+        assert "not a valid session" in str(e.value) and said in str(e.value), e.value
+    f.write_text("{not json")
+    with pytest.raises(SystemExit) as e:
+        cli.main(["list", "-f", str(f)])
+    assert "not a valid session" in str(e.value)
