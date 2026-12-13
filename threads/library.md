@@ -228,3 +228,22 @@ The amendment in library-stage-c-tree:4 (01M9QA17WKSNA91TP0YYFP1B43), "PROPOSED 
 [watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13, shown the proposed amendment (one locked write path for all library writers, the pane as a view holding addresses, destination-first cross-set moves, undo checked under the lock) and asked "Do you approve the amendment?": "I approve the amendment".]
 
 <!-- Entry-ID: 01M9QAFZHWWMG0HWPG3H248M1C -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T09:29:13Z
+Index: 8
+Role: scribe
+Type: Note
+Title: Library program complete: stages A, B and C merged
+
+Spec: planner-architecture
+
+- **Stage A:** pull request 26, `48da8bb`: sets are templates, no silent overwrite, the pane follows the folder.
+- **Stage B:** pull request 27, `e697851`: `open`, `new-set`, and the companion's append-only `open` request (0.1.4, running in the working browser).
+- **Stage C:** pull request 28, `070f0e1`: the library pane as a tree edited by drag and drop, on one locked store shared by every writer. Closed at library-stage-c-tree (Closure entry); Caleb's drag by hand passed.
+
+Issues 21 to 25 are closed. Open in the repository: issue 29, a pre-existing main-tree bug found during stage C.
+
+Caleb's request in library:0 (01M9Q2KXFZ53VPYJ0A5AS7FSCZ): "define and manage URLs, Tab Groups, and full windows ... assemble a new window ... and then deploy it as a running window". All of it is now available in the GUI and on the command line.
+
+<!-- Entry-ID: 01M9QBR9DTC7V5Z0ERNX8T89A8 -->
