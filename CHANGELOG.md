@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- MCP: `run` is read-only and refuses anything that writes, controls a process, changes the
+  library or an extension, reaches the network, or would block the server. Those go through
+  `push` or the new `apply` tool, both annotated destructive. `snapshot` reads the running
+  browser when the companion is connected and reports its source. Fuller server instructions.
+
 - `find TEXT [PATH]`: every tab whose URL or title contains TEXT, with its path, window and
   group; `--json` for data.
 - `list [PATH]` shows one window, group or tab; with `--json` it prints that node. `list

@@ -1,7 +1,9 @@
 """MCP server: the CLI contract over the Model Context Protocol (stdio).
 
-``run`` is the whole CLI (same arguments, same stdout/stderr split, same exit codes);
-``snapshot`` and ``push`` are typed shortcuts for the two calls an agent makes most.
+``run`` is the read-only part of the CLI (same arguments, same stdout/stderr split, same
+exit codes); ``snapshot`` is the typed read. Anything that changes the browser, a profile,
+the library, a process or an extension, or that reaches the network, goes through ``push``
+or ``apply``, which carry the destructive annotation so a client can ask the human first.
 The model schema is served as a resource. Needs the ``agent`` extra.
 """
 
@@ -15,12 +17,50 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from mcp.server import MCPServer
+from mcp.types import ToolAnnotations
 
-from tabwright import cli, model
+from tabwright import cli, model, tools
 
 server = MCPServer(
-    "tabwright", instructions="Browser session manager; call `run` with tabwright CLI arguments."
+    "tabwright",
+    instructions=(
+        "A browser's windows, tab groups and tabs as editable data. Read the tabwright://schema "
+        "resource first: it holds the model and the command contract, including node paths and the "
+        "group:TITLE / tab:TEXT selectors. Name a group by its title when you talk about it. "
+        "`run` is read-only: listings, `find`, reports, and transforms shown without being written, "
+        'e.g. ["find", "--live", "TEXT"] or ["list", "--live", "group:TITLE"]. `snapshot` returns the '
+        "whole session, from the running browser when the companion is connected. Changes go through "
+        "`push` or `apply`, which are destructive: dry-run first (with a live target it lists the tabs "
+        "that would close and open), show that to the human, and apply only on their word. A live "
+        "apply closes every tab absent from the session; it is refused if that would close a tab the "
+        "session never saw, in which case read again and redo the edit. `replace` overrides that "
+        "refusal and needs the human's explicit word each time."
+    ),
 )
+
+READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True)
+
+# Commands `run` serves. Fail closed: a command not listed here is refused until someone decides.
+_READS = {"list", "schema", "tools", "library", "show", "policy"}
+_SINKED = {"drop", "compose", "move", "color", "push"}  # read-only while no write sink is given
+_BLOCKING = {"gui", "mcp"}  # would take over the server's process
+
+
+def _why_not_read(a) -> str | None:
+    """Why ``run`` refuses the parsed command, or None when it only reads."""
+    if a.cmd in _BLOCKING:
+        return f"`{a.cmd}` would block this server"
+    if a.cmd == "live":
+        return None if a.live_cmd in ("status", "extensions") else f"`live {a.live_cmd}` changes the browser"
+    t = tools.REGISTRY.get(a.cmd)
+    if a.cmd == "check-urls":
+        return "`check-urls` sends a request to every URL in scope"
+    if not (a.cmd in _READS or a.cmd in _SINKED or t):
+        return f"`{a.cmd}` changes a process, the library or the browser"
+    if getattr(a, "apply", False) or getattr(a, "out", None) or (a.cmd == "push" and a.live):
+        return "it writes (--apply, --out or push --live)"
+    return None
 
 
 class SessionDoc(TypedDict):
@@ -53,27 +93,56 @@ def _cli(argv: list[str]) -> Result:
     return {"code": code, "stdout": out.getvalue(), "stderr": err.getvalue()}
 
 
-@server.tool()
+@server.tool(annotations=READ_ONLY)
 def run(args: list[str]) -> Result:
-    """Run tabwright with CLI arguments, e.g. ["list", "--live", "--json"]. Returns code, stdout, stderr."""
+    """Run a read-only tabwright command, e.g. ["list", "--live", "--json"]. Returns code, stdout, stderr.
+
+    Refused with code 1: anything that writes (--apply, --out, push --live), controls a process
+    (stop, start), changes the library (save, rename, delete) or an extension, reaches the
+    network (check-urls), or would block the server (gui, mcp). Use `apply` for those.
+    """
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            why = _why_not_read(cli.build_parser().parse_args(args))
+        except SystemExit:  # usage error: let the CLI report it as it always does
+            why = None
+    if why:
+        return {"code": 1, "stdout": "", "stderr": f"run is read-only: {why}. Use the `apply` tool.\n"}
     return _cli(args)
 
 
-@server.tool()
+@server.tool(annotations=DESTRUCTIVE)
+def apply(args: list[str]) -> Result:
+    """Run a tabwright command that changes something: a write to the running browser or a
+    profile, stop/start, a library change, an extension toggle, or check-urls (which requests
+    every URL in scope). Dry-run first and act only on the human's word. Returns code, stdout, stderr."""
+    if args and args[0] in _BLOCKING:
+        return {"code": 1, "stdout": "", "stderr": f"`{args[0]}` would block this server\n"}
+    return _cli(args)
+
+
+@server.tool(annotations=READ_ONLY)
 def snapshot(
-    browser: str = "brave", profile: str = "Default", live: bool = False, data_dir: str = ""
+    browser: str = "brave", profile: str = "Default", live: bool | None = None, data_dir: str = ""
 ) -> SessionDoc:
-    """Current session as model JSON: from the session file, or from the running browser with live=True."""
-    argv = ["list", "-b", browser, "-p", profile, "--json", *(["--live"] if live else [])]
-    if data_dir:
-        argv += ["--data-dir", data_dir]
-    r = _cli(argv)
+    """Current session as model JSON. By default from the running browser when the companion is
+    connected, else from the session file; live=True or False forces one. `extra.source` says
+    which ("live" or "file"): only a live snapshot can be edited and pushed back live."""
+    base = ["list", "-b", browser, "-p", profile, "--json", *(["--data-dir", data_dir] if data_dir else [])]
+    r = _cli([*base, "--live"]) if live is not False else None
+    if r and r["code"] and live is None and "no live bridge" in r["stderr"]:
+        r = None  # no companion connected: fall back to the session file
+    source = "live" if r else "file"
+    r = r or _cli(base)
     if r["code"]:
         raise RuntimeError(r["stderr"].strip())
-    return json.loads(r["stdout"])
+    doc = json.loads(r["stdout"])
+    doc["extra"]["source"] = source
+    return doc
 
 
-@server.tool()
+@server.tool(annotations=DESTRUCTIVE)
 def push(
     session: dict,
     browser: str = "brave",

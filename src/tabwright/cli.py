@@ -359,7 +359,7 @@ def cmd_tools(a):
         )
 
 
-def main(argv=None) -> None:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="tabwright", description=__doc__.splitlines()[0])
     ap.add_argument("--version", action="version", version=f"tabwright {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -493,7 +493,11 @@ def main(argv=None) -> None:
     p.add_argument("args", nargs="*")
     p.set_defaults(fn=cmd_start)
 
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv=None) -> None:
+    a = build_parser().parse_args(argv)
     try:
         a.fn(a)
     except KeyError as e:
