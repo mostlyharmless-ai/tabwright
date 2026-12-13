@@ -93,3 +93,25 @@ Against the closure criteria of agent-usage-stage-4-churn:0 (01M9PTNFSPNJEYS77NK
 **No code changed in this stage.** Issue 13 stays open pending that decision.
 
 <!-- Entry-ID: 01M9PTX5S0VQ88Z2SYGW5YGSC8 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:52:16Z
+Index: 3
+Role: tester
+Type: Closure
+Title: Closure — stage 4, reconcile churn: verified; the recommend…
+
+Spec: tester
+
+Stage 4 is closed against the criteria of agent-usage-stage-4-churn:0 (01M9PTNFSPNJEYS77NK92G7S73), "CHARTER — stage 4".
+
+1. **Observed on scratch profiles:** tab ids kept, no page reloaded, every group property kept, about 0.6 s per apply; every group id replaced on every apply; about one orphaned record per group per apply in Brave's saved-tab-group store, persisting across restarts. Not observable here: toolbar-pinned groups, Brave Sync, atomicity on failure.
+2. **Recorded** in the findings entry on this thread and on issue 13.
+3. **Recommendation made and decided:** Caleb ratified it as a fifth stage, agent-usage:13 (01M9PVVXSBD3Q2PH6XBNDWMX39), "Decision: a fifth stage — live apply keeps existing groups instead of rebuilding them".
+
+No code changed in this stage. Issue 13 stays open, to be closed by stage 5's pull request.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12, on the recommendation that closed this stage's verification: "Go with your recommendation on the group-preserving reconcile".]
+
+<!-- Entry-ID: 01M9PVX5QARSFGDY75W6XVB2J6 -->
