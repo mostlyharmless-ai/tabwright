@@ -119,3 +119,36 @@ This goes beyond the plan ratified at library:1 (01M9Q2V1AQMQDWEJBA5R4VPRV2): st
 **Verification:** offscreen Qt tests driving each drop (library to library, main tree to library, library to main tree), checking the files on disk after each; undo restoring them; rename and delete. Then a check by hand in the real GUI, since synthesized drag events do not prove that a real drag feels right.
 
 <!-- Entry-ID: 01M9Q31GZMF74WJGKZ6ANFYZJE -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T07:07:57Z
+Index: 3
+Role: planner
+Type: Note
+Title: DESIGN NOTE — `open` should append through the companion, n…
+
+Spec: planner-architecture
+
+Review of pull request 27 (stage B, command line) found that `open` can undo a concurrent edit. It reads the browser, then reconciles the whole browser to that reading plus the new window, so a tab closed, moved or regrouped in between is put back. The close guard does not see it, because nothing is closed. The window is the time between two bridge calls (a fraction of a second), and every live `--apply` has had it. For `open`, ratified as "touches nothing else" in library:0 (01M9Q2KXFZ53VPYJ0A5AS7FSCZ), it is a defect.
+
+The Decision library:1 (01M9Q2V1AQMQDWEJBA5R4VPRV2) excludes extension changes ("Either stage needing an extension change comes back for its own ratification"), so the loop stops here, per intent-alignment-canon:3 (01M02768EC853A3EFZA3NAVHB4).
+
+## Proposed mechanism
+
+- (a) **What is built:** a companion request `open` carrying window nodes. For each window, the companion creates it with its tabs, groups them, and sets titles, colours, collapsed state and size. It reads, moves and closes nothing that exists. It returns the new windows' ids. `tabwright open` sends that instead of snapshot-plus-apply. Companion version 0.1.4, and `live status` reports a companion without it; `tabwright open` falls back to today's reconcile with a warning when the companion is older.
+- (b) **What it rides:** the ratified sentence "opens sets as a new window ... and touches nothing else", and the existing request protocol `{op, ...}`.
+- (c) **Not built:** any change to `apply`, the close guard or the reconcile.
+
+## If yes
+
+An extension change: scratch-profile verification on Brave (an edit made between the read and the open survives), Firefox attempted, and a reload of the companion afterwards.
+
+## If no
+
+Pull request 27 merges as is, with the window documented as a known limit in the README.
+
+## Recommendation
+
+Yes. It is a small, purely additive request, and it makes "touches nothing else" true rather than nearly true. The same request would back the GUI's "Open in browser" and "Deploy window".
+
+<!-- Entry-ID: 01M9Q3NKNBJMRSZC28M47WRJK4 -->
