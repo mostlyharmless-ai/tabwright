@@ -490,15 +490,15 @@ class LibraryTree(QTreeWidget):
                 self.status(f"a set named {text!r} exists")
                 self.refresh(force=True)
                 return
-            if self.stale([name]):
-                self.status(f"not renamed: {name} changed outside the GUI; the library was re-read")
-                self.refresh(force=True)
-                return
             old = self.path(name)
             try:
+                if self.stale([name]):
+                    self.status(f"not renamed: {name} changed outside the GUI; the library was re-read")
+                    self.refresh(force=True)
+                    return
                 step = [(old, _bytes(old)), (self.path(text), None)]
                 library.rename(name, text)
-            except (OSError, SystemExit) as e:  # one rename: it happened or it did not
+            except (OSError, SystemExit) as e:  # unreadable, or the rename failed: nothing changed
                 self.status(f"not renamed: {getattr(e, 'strerror', None) or e}")
                 self.refresh(force=True)
                 return

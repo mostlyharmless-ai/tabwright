@@ -499,3 +499,23 @@ def test_corrupted_sets_never_break_the_listing_or_the_pane(win):
         (library.library_dir() / "f.json").write_text(json.dumps(doc))
         assert library.names()[0][0] == "f"  # listed, readable or not, without raising
         win.lib.refresh(force=True)  # drawn, readable or not, without raising
+
+
+def test_renaming_an_unreadable_set_fails_cleanly(win, monkeypatch):
+    w = win
+    locked = library.library_dir() / "locked.json"
+    locked.write_text("{}")
+    real = type(locked).read_bytes
+
+    def denied(self):
+        if self.name == "locked.json":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(type(locked), "read_bytes", denied)
+    w.lib.refresh(force=True)
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    rows(w)["locked"].setText(0, "renamed")
+    assert locked.exists() and not library.exists("renamed")
+    assert "not renamed" in shown[-1] and "renamed" not in rows(w)  # the pane shows the real name
