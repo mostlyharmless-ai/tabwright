@@ -422,3 +422,30 @@ Spec: planner-architecture
 State of the plan: issues 3 to 12 closed in three merged pull requests (14, 15, 16); issue 13 open.
 
 <!-- Entry-ID: 01M9PVNZ4WHXQEDD8D53P64WRE -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:51:35Z
+Index: 13
+Role: planner
+Type: Decision
+Title: Decision: a fifth stage — live apply keeps existing groups …
+
+Spec: planner-architecture
+
+## What is decided
+
+The plan ratified at agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG) gains a fifth stage, outside that Decision's scope ("any change to the extension's apply is outside this ratification and would need its own"). This is that ratification. The recommendation it adopts is criterion 3 of the stage 4 findings, agent-usage-stage-4-churn:2 (the entry titled "CONFORMANCE — stage 4 findings: tabs and pages are untouched, but every apply re-creates every group and leaves orphaned records in Brave's store"):
+
+> a reconcile that keeps existing groups is worth its own ratification, but is not urgent. It would update a kept group's title, colour and collapsed state in place, move tabs into and out of it, and create only new groups. That removes the orphan build-up and gives group ids that survive an apply, which also makes them usable as handles across calls. It is an extension change, so it needs scratch verification on Brave and, ideally, Firefox.
+
+## Stage 5, in short
+
+- **Changes:** the companion's `apply`, plus whatever Python needs to report its result. The close guard of stage 1 is unchanged.
+- **Verification:** scratch profiles only. Brave is required. Firefox is attempted, and recorded as not exercised if it cannot be automated.
+- **Closes:** issue 13.
+- **Not covered:** merging, which needs Caleb's approval of that merge; reloading the companion in the working browser afterwards, which is Caleb's step; cleaning orphaned records already in any profile's store.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. Shown the stage 4 findings and asked "should tabwright get a reconcile that keeps existing groups and changes only what was edited? ... It means another extension change and a new plan stage, since your ratification covered verification only. My recommendation is yes, but it is not urgent.", he answered: "Go with your recommendation on the group-preserving reconcile".]
+
+<!-- Entry-ID: 01M9PVVXSBD3Q2PH6XBNDWMX39 -->
