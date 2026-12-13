@@ -1,0 +1,56 @@
+# library
+
+Topic: library
+Status: OPEN
+Ball: Claude Code (calebjacksonhoward)
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T06:49:33Z
+Index: 0
+Role: planner
+Type: Note
+Title: Library: discovery and proposed plan — sets as templates, U…
+
+Spec: planner-architecture
+
+## What Caleb asked for (2026-12-12)
+
+> The library should be able to define and manage URLs, Tab Groups, and full windows - and - ideally - let me easily assemble a new window, say - and then deploy it as a running window.
+
+And, on managing the library: "It seems easier for you to manage the library files on disk. Then I'd need a library reload or refresh in the GUI, and that'd be fine."
+
+## What exists (code at `2596f34`)
+
+- **Library** (`library.py`): named sets as JSON files under `$XDG_DATA_HOME/tabwright/library`; a set is a session, window, group or tab. Operations: save (`library.save` overwrites a same-named set without asking), load, names, rename (refuses an existing name), delete.
+- **CLI:** `save NAME [PATH]` (selectors work), `library`, `show`, `rename`, `delete`, `compose NAME… [--separate]`. `compose` builds a whole new session; pushed live it is refused by the close guard unless `--replace`, which closes every other tab.
+- **GUI:** Library pane with Save selected as… (one node, or the whole session), Load into selected, Rename, Delete. The pane refreshes only after its own actions or on restart. The tree has New window, Group selected tabs…, Rename group…, Ungroup, Colour…, Drop and drag-and-drop. Apply (bridge) makes the whole browser match the whole tree.
+- **No command channel to the GUI.**
+
+## Findings
+
+1. **Saved sets are references, not templates.** A set saved from a live session keeps each tab's browser id (`extra.tabId`) and group id. Loading it into the tree and applying makes the extension move any still-open tab with that id into the new place, instead of opening a copy, and the tab leaves its current group. This is from `extension/background.js` `apply`, not observed. Of the three older sets on the workstation, `brave-desk-2026-12-05` carries a tab id on all 574 tabs.
+2. **Deploying a window additively has no command.** In the GUI it works today (Load (bridge), New window, Load into selected, Apply (bridge)), subject to finding 1, and Apply applies the whole tree, including any unrelated edits. The CLI and MCP can only replace the whole session.
+3. **A set cannot be defined from URLs.** It can only be saved from a session.
+4. **Saving over a name is silent** in both the CLI and the GUI.
+5. **The GUI library pane goes stale** when files change on disk.
+
+Done today on Caleb's instruction: each of the 47 live groups saved as its own set, with browser ids stripped, under unique names, without overwriting anything.
+
+## Proposed plan
+
+**Stage A, library hygiene (Python and GUI only):**
+- Sets are templates. Saving (CLI and GUI) strips browser ids (`tabId`, `groupId`, `windowId`), and loading a set strips any it already carries, so older sets behave too.
+- Saving over an existing name is refused unless asked: the CLI with `--force`, the GUI with a confirmation.
+- The GUI library pane refreshes by itself when the library folder changes (checked in the existing 2-second poll), plus a Refresh button.
+
+**Stage B, define and deploy:**
+- **Define from URLs.** CLI `tabwright new-set NAME --group TITLE | --window` followed by URLs or `-` for stdin. GUI "New set from URLs…" with a paste box and a choice of group or window, titled and coloured.
+- **Deploy additively.** CLI `tabwright open NAME… [--separate]` opens sets as a new window (or one window each) in the running browser and touches nothing else. It works by snapshotting live, appending the window and applying. Nothing is closed, so the close guard passes, and a tab opening in between makes it refuse; then it retries once.
+- **GUI:** "Open in browser" on a library set, and "Deploy window" on a window in the tree, which applies that window alone and additively, not the whole tree.
+- MCP reaches `open` and `new-set` through `apply`, which is annotated destructive.
+
+**Not proposed:** a command channel into the GUI; library sets that link to each other; any extension change (both stages are Python and GUI only). Editing a set's contents stays load, edit and save in the GUI, or editing its JSON on disk.
+
+**Verification:** unit tests per stage. Stage B is checked on a scratch Brave profile: a deployed window opens copies while the originals stay in place, and no existing tab or group changes, observed with a debug port.
+
+<!-- Entry-ID: 01M9Q2KXFZ53VPYJ0A5AS7FSCZ -->
