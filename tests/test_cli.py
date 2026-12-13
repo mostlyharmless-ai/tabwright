@@ -176,6 +176,7 @@ def test_group_tabs_carry_kind_and_edited_json_loads(tmp_path, capsys):
         ({"kind": "session", "windows": [{"items": []}]}, "a node without a kind"),
         ({"kind": "session", "windows": [{"kind": "window", "items": [{"kind": "tab"}]}]}, "bad tab"),
         ({"kind": "planet"}, "unknown kind"),
+        ({"kind": "session", "windows": [], "extra": None}, "extra must be an object"),
     ]:
         f.write_text(json.dumps(bad))
         with pytest.raises(SystemExit) as e:

@@ -441,3 +441,13 @@ def test_an_undo_that_fails_halfway_is_put_back_and_kept(win, monkeypatch):
     assert len(w.lib.undo_stack) == 1  # kept: it can be tried again
     w.lib.undo()
     assert [t.title for t in disk("work").tabs] == ["repo", "CI"]
+
+
+def test_a_set_with_a_malformed_extra_is_listed_unreadable(win):
+    w = win
+    library.save("fine", _named().windows[1])
+    (library.library_dir() / "odd.json").write_text(
+        '{"kind": "tab", "url": "https://example.com", "extra": null}'
+    )
+    w.lib.refresh(force=True)  # also what MainWindow does at start-up
+    assert rows(w)["odd"].text(1) == "(unreadable)" and rows(w)["fine"].text(1) == "(window)"

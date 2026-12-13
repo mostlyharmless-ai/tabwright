@@ -98,6 +98,8 @@ def from_dict(d: dict) -> Node:
             f"written by a newer tabwright (schema_version {version}; this one reads up to {SCHEMA_VERSION})"
         )
     kind = d.pop("kind", "tab" if "url" in d else None)
+    if not isinstance(d.get("extra", {}), dict):  # every reader walks extra as a mapping
+        raise ValueError(f"a {kind or 'node'}'s extra must be an object")  # noqa: TRY004 - one error type for a bad file
     try:
         if kind == "tab":
             return Tab(**d)
