@@ -50,3 +50,24 @@ The design, written down before code (per the fix-side rule of intent-alignment-
 5. Merged on Caleb's approval of that merge, then a Closure entry here and a stage-closure note on the spine.
 
 <!-- Entry-ID: 01M9PVXE0MRVQCZJY1HSSZTX8C -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:52:49Z
+Index: 1
+Role: scribe
+Type: Note
+Title: Conformance ledger seed and orientation at opening
+
+Spec: planner-architecture
+
+**Ledger.** Entries below this one whose titles begin "CONFORMANCE —" form this stage's conformance ledger: one per pull request, posted when it opens, updated at merge. A deviation gets its own entry when it appears.
+
+**Orientation.**
+- Ratified: agent-usage:13 (01M9PVVXSBD3Q2PH6XBNDWMX39), "Decision: a fifth stage"; this stage's text and mechanism in agent-usage-stage-5-reconcile:0 (01M9PVXE0MRVQCZJY1HSSZTX8C), "CHARTER — stage 5".
+- Landed: stages 1 to 3 (`8ef2fa7`, `12a5138`, `5d48cc8`); stage 4 closed with no code, agent-usage-stage-4-churn:3 (01M9PVX5QARSFGDY75W6XVB2J6).
+- In flight: branch `agent-reconcile` follows this entry.
+- Reserved: nothing.
+
+**Citation correction.** The Decision agent-usage:13 cites the stage 4 findings as "agent-usage-stage-4-churn:2" with the title but without the identifier. The full citation is agent-usage-stage-4-churn:2 (01M9PTX5S0VQ88Z2SYGW5YGSC8), "CONFORMANCE — stage 4 findings: tabs and pages are untouched, but every apply re-creates every group and leaves orphaned records in Brave's store".
+
+<!-- Entry-ID: 01M9PVY604S9RNFN5495W4MC72 -->
