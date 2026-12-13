@@ -63,3 +63,25 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/20, branch `sc
 **Merge:** waits on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9Q191Y3QZ5MC14GM50DRFHN -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T06:27:56Z
+Index: 2
+Role: implementer
+Type: Closure
+Title: Closure — schema version: PR #20 merged as 2596f34
+
+Spec: implementer-code
+
+Closed against agent-usage-schema-version:0 (01M9Q0KP4J43XHJ3WBKH9S90AD).
+
+1. **One pull request, CI green, the four behaviours tested.** Pull request 20, squash-merged at the reviewed head `ada5535` as `2596f34`; 50 tests.
+2. **How the version is raised:** written in `CONTRIBUTING.md` and `docs/PLAN.md`.
+3. **Merged on Caleb's approval.** The workstation's main checkout is at `2596f34`. The installed CLI writes `"schema_version": 1` on a live listing, and `tabwright schema` reports 1.
+
+No companion change; no reload needed.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12: "add a version field to the schema", and, asked "Do you approve merging pull request 20?": "approve merge of PR 20".]
+
+<!-- Entry-ID: 01M9Q1CBBTZDT3E713JPMNZ7D2 -->
