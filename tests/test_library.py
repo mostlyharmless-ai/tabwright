@@ -45,18 +45,36 @@ def test_sets_are_templates_on_save_and_load(lib):
 
 
 def test_save_is_exclusive_for_a_new_name(lib, monkeypatch):
-    # another process creates the file between our check and our write: we must not overwrite it
-    real_open = type(lib).open
+    # another process creates the file between our staging and our link: we must not overwrite it
+    import os
+    import pathlib
 
-    def racing_open(self, mode="r", *a, **k):
-        if mode == "x" and self.name == "race.json":
-            self.write_text("theirs")
-        return real_open(self, mode, *a, **k)
+    real_link = os.link
 
-    monkeypatch.setattr(type(lib), "open", racing_open)
+    def racing_link(src, dst):
+        pathlib.Path(dst).write_text("theirs")
+        return real_link(src, dst)
+
+    monkeypatch.setattr("tabwright.library.os.link", racing_link)
     with pytest.raises(SystemExit):
         library.save("race", _named())
     assert (lib / "race.json").read_text() == "theirs"
+    assert [p.name for p in lib.iterdir()] == ["race.json"]  # the staged file is gone
+
+
+def test_a_save_cut_short_leaves_the_old_set_whole(lib, monkeypatch):
+    library.save("big", _named())
+    before = (lib / "big.json").read_bytes()
+    real = type(lib).write_bytes
+
+    def disk_full(self, data):
+        real(self, data[:40])
+        raise OSError(28, "No space left on device", str(self))
+
+    monkeypatch.setattr(type(lib), "write_bytes", disk_full)
+    with pytest.raises(OSError):
+        library.save("big", _named().windows[1], force=True)
+    assert (lib / "big.json").read_bytes() == before and [p.name for p in lib.iterdir()] == ["big.json"]
 
 
 def test_a_set_vanishing_mid_scan_is_skipped(lib, monkeypatch):

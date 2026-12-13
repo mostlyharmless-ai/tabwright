@@ -394,24 +394,28 @@ def test_a_move_that_fails_halfway_is_put_back(win, monkeypatch):
     library.save("work", _named().windows[0].items[1])
     library.save("docs", _named().windows[1])
     w.lib.refresh(force=True)
-    before = {n: (library.library_dir() / f"{n}.json").read_bytes() for n in ("work", "docs")}
-    real_save, calls = library.save, []
+    d = library.library_dir()
+    before = {n: (d / f"{n}.json").read_bytes() for n in ("work", "docs")}
+    real, calls = type(d).write_bytes, []
 
-    def flaky(name, node, force=False):
-        calls.append(name)
+    def disk_full(self, data):  # the second staged file is cut short, as on a full disk
+        calls.append(self.name)
         if len(calls) == 2:
-            raise PermissionError(13, "Permission denied", str(library.library_dir() / f"{name}.json"))
-        return real_save(name, node, force)
+            real(self, data[:50])
+            raise OSError(28, "No space left on device", str(self))
+        return real(self, data)
 
-    monkeypatch.setattr(library, "save", flaky)
+    monkeypatch.setattr(type(d), "write_bytes", disk_full)
     shown = []
     monkeypatch.setattr(w.lib, "status", shown.append)
     ci = find(w, "work", "CI")
     target, tset, index = w.lib.target_at(rows(w)["docs"], ON)
     w.lib.move_within([(ci.data(0, NODE), "work")], target, tset, index)
+    monkeypatch.setattr(type(d), "write_bytes", real)
     assert len(calls) == 2 and "not changed" in shown[-1]
-    assert {n: (library.library_dir() / f"{n}.json").read_bytes() for n in ("work", "docs")} == before
-    assert not w.lib.undo_stack  # nothing recorded for an edit that did not happen
+    assert {n: (d / f"{n}.json").read_bytes() for n in ("work", "docs")} == before  # byte-identical
+    assert sorted(p.name for p in d.iterdir()) == ["docs.json", "work.json"]  # no staged file left
+    assert not w.lib.undo_stack
 
 
 def test_an_undo_that_fails_halfway_is_put_back_and_kept(win, monkeypatch):

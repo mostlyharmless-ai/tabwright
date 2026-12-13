@@ -342,21 +342,11 @@ class LibraryTree(QTreeWidget):
             self.refresh(force=True)
             return False
         step = [(self.path(n), _bytes(self.path(n))) for n in {*names, *deleted, *created}]
-        try:
-            for n in {*names, *created}:
-                library.save(n, self.sets[n], force=True)
-            for n in deleted:
-                library.delete(n)
-        except (OSError, SystemExit):
-            # one file failed after others were written: put every file back, so a move across sets
-            # is never left half done (tabs duplicated, or gone from both)
-            for path, before in step:
-                with contextlib.suppress(OSError):
-                    if before is None:
-                        path.unlink(missing_ok=True)
-                    else:
-                        path.write_bytes(before)
-            raise
+        changes = {
+            self.path(n): model.dumps(library.template(self.sets[n])).encode() for n in {*names, *created}
+        }
+        changes.update({self.path(n): None for n in deleted})
+        library.write_files(changes)  # all staged first: a failure leaves every set as it was
         self.record(step)
         self.refresh(force=True)
         return True
@@ -580,23 +570,8 @@ class LibraryTree(QTreeWidget):
 
 
 def _put(files: list[tuple[Path, bytes | None]]) -> None:
-    """Give each file the given bytes (None removes it), all or none: if one fails, the files
-    already changed are put back as they were, and the error is raised."""
-    was = [(p, _bytes(p)) for p, _ in files]
-    try:
-        for p, data in files:
-            if data is None:
-                p.unlink(missing_ok=True)
-            else:
-                p.write_bytes(data)
-    except OSError:
-        for p, data in was:
-            with contextlib.suppress(OSError):
-                if data is None:
-                    p.unlink(missing_ok=True)
-                else:
-                    p.write_bytes(data)
-        raise
+    """Give each file the given bytes (None removes it), staged first: see library.write_files."""
+    library.write_files(dict(files))
 
 
 def _bytes(p: Path) -> bytes | None:

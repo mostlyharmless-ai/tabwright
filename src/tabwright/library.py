@@ -41,18 +41,49 @@ def exists(name: str) -> bool:
     return (library_dir() / f"{name}.json").exists()
 
 
+def _staged(path: Path) -> Path:
+    # beside the target, so the rename stays on one filesystem; not *.json, so never listed as a set
+    return path.with_name(f".{path.name}.{os.getpid()}.tmp")
+
+
+def write_files(changes: dict[Path, bytes | None]) -> None:
+    """Give each file its bytes (None removes it), never writing over a file in place: every new
+    content is first written in full to a staged file, and only then renamed over its target.
+    If staging fails (a full disk, a quota), the staged files are removed and every target is
+    exactly as it was; a half-written file can only ever be a staged one."""
+    staged = {}
+    try:
+        for path, data in changes.items():
+            if data is not None:
+                tmp = _staged(path)
+                staged[path] = tmp
+                tmp.write_bytes(data)
+    except OSError:
+        for tmp in staged.values():
+            tmp.unlink(missing_ok=True)
+        raise
+    for path, tmp in staged.items():
+        os.replace(tmp, path)  # atomic: the target is the old bytes or the new, never a mixture
+    for path, data in changes.items():
+        if data is None:
+            path.unlink(missing_ok=True)
+
+
 def save(name: str, node: model.Node, force: bool = False) -> Path:
     """Write ``node`` as a template. An existing set of that name is replaced only with ``force``."""
     path = library_dir() / f"{name}.json"
-    text = model.dumps(template(node))
+    data = model.dumps(template(node)).encode()
     if force:
-        path.write_text(text)
+        write_files({path: data})
         return path
+    tmp = _staged(path)
     try:
-        with path.open("x") as f:  # exclusive: two savers racing for a new name cannot both win
-            f.write(text)
+        tmp.write_bytes(data)
+        os.link(tmp, path)  # exclusive and atomic: of two savers racing for a new name, one wins
     except FileExistsError:
         raise SystemExit(f"a saved set named {name!r} exists; pass --force to replace it") from None
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 
