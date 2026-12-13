@@ -44,19 +44,51 @@ def test_sets_are_templates_on_save_and_load(lib):
     assert [t.url for t in library.load("old").tabs()] == [t.url for t in _named().tabs()]
 
 
-def test_save_is_exclusive_for_a_new_name(lib, monkeypatch):
-    # another process creates the file between our check and our write: we must not overwrite it
-    real_open = type(lib).open
+def test_save_of_a_new_name_under_contention_is_exclusive(lib):
+    # another writer holds the lock and creates the name meanwhile: our save must refuse, not replace
+    import threading
 
-    def racing_open(self, mode="r", *a, **k):
-        if mode == "x" and self.name == "race.json":
-            self.write_text("theirs")
-        return real_open(self, mode, *a, **k)
+    inside, release = threading.Event(), threading.Event()
 
-    monkeypatch.setattr(type(lib), "open", racing_open)
-    with pytest.raises(SystemExit):
-        library.save("race", _named())
-    assert (lib / "race.json").read_text() == "theirs"
+    def theirs(sets):
+        inside.set()
+        release.wait(5)
+        return [("race", _named().windows[1])]
+
+    t = threading.Thread(target=lambda: library.edit(["race"], theirs))
+    t.start()
+    assert inside.wait(5)
+    result = []
+    s = threading.Thread(target=lambda: result.append(_try(lambda: library.save("race", _named()))))
+    s.start()
+    release.set()
+    t.join(5)
+    s.join(5)
+    assert result == ["refused"] and isinstance(library.load("race"), model.Window)
+
+
+def _try(fn):
+    try:
+        fn()
+    except SystemExit:
+        return "refused"
+    return "saved"
+
+
+def test_a_save_cut_short_leaves_the_old_set_whole(lib, monkeypatch):
+    library.save("big", _named())
+    before = (lib / "big.json").read_bytes()
+    real = type(lib).write_bytes
+
+    def disk_full(self, data):
+        real(self, data[:40])
+        raise OSError(28, "No space left on device", str(self))
+
+    monkeypatch.setattr(type(lib), "write_bytes", disk_full)
+    with pytest.raises(OSError):
+        library.save("big", _named().windows[1], force=True)
+    assert (lib / "big.json").read_bytes() == before and [p.name for p in lib.glob("*.json")] == ["big.json"]
+    assert not list(lib.glob(".*.tmp"))  # no staged file left
 
 
 def test_a_set_vanishing_mid_scan_is_skipped(lib, monkeypatch):
@@ -88,39 +120,3 @@ def test_save_refuses_to_replace_without_force(tmp_path, capsys):
     assert library.load("work").title == "work"
     cli.main(["save", "-f", str(f), "work", "w1/group:docs", "--force"])
     assert library.load("work").title == "Docs"
-
-
-def test_gui_library_pane_follows_the_folder(lib, monkeypatch):
-    pytest.importorskip("PySide6")
-    import os
-
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication, QMessageBox
-
-    from tabwright.gui import MainWindow
-
-    QApplication.instance() or QApplication([])
-    w = MainWindow()
-    assert w.lib.count() == 0
-    library.save("from-cli", _named().windows[0].items[1])  # written behind the GUI's back
-    w.poll()
-    assert [w.lib.item(i).text() for i in range(w.lib.count())] == ["from-cli  (group)"]
-    w.lib.setCurrentRow(0)
-    library.save("another", _named().windows[1])
-    w.poll()
-    assert w.lib_selected() == "from-cli" and w.lib.count() == 2  # selection kept across a refresh
-
-    # a malformed file is listed as unreadable; the rest of the pane survives
-    (lib / "broken.json").write_text("{not json")
-    w.poll()
-    assert w.lib.count() == 3 and "broken  (unreadable)" in [w.lib.item(i).text() for i in range(3)]
-
-    # Save selected as… over an existing name asks; "No" leaves the set alone
-    asked = []
-    monkeypatch.setattr("PySide6.QtWidgets.QInputDialog.getText", lambda *a, **k: ("from-cli", True))
-    monkeypatch.setattr(
-        QMessageBox, "question", lambda *a: asked.append(a[2]) or QMessageBox.StandardButton.No
-    )
-    w.set_session(_named(), "test")
-    w.lib_save()
-    assert asked and "Replace it?" in asked[0] and library.load("from-cli").title == "work"

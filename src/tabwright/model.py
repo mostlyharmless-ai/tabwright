@@ -84,6 +84,16 @@ def to_dict(node: Node) -> dict:
     return d
 
 
+# The JSON type each field must have (the schema's, below). Checked on every read, so a hand-edited
+# file with, say, a numeric title is reported as malformed instead of failing later in a reader.
+FIELD_TYPES = {
+    "tab": {"url": str, "title": str, "pinned": bool, "active": bool, "extra": dict},
+    "group": {"title": str, "color": str, "collapsed": bool, "tabs": list, "extra": dict},
+    "window": {"items": list, "geometry": (dict, type(None)), "extra": dict},
+    "session": {"windows": list, "browser": str, "extra": dict},
+}
+
+
 def from_dict(d: dict) -> Node:
     """Build a node from its JSON form. Raises ValueError naming what is wrong.
 
@@ -98,6 +108,11 @@ def from_dict(d: dict) -> Node:
             f"written by a newer tabwright (schema_version {version}; this one reads up to {SCHEMA_VERSION})"
         )
     kind = d.pop("kind", "tab" if "url" in d else None)
+    if not isinstance(kind, (str, type(None))):
+        raise ValueError(f"kind must be text, not {type(kind).__name__}")  # noqa: TRY004 - one error type for a bad file
+    for key, want in FIELD_TYPES.get(kind, {}).items():
+        if key in d and not isinstance(d[key], want):
+            raise ValueError(f"a {kind}'s {key} has the wrong type ({type(d[key]).__name__})")
     try:
         if kind == "tab":
             return Tab(**d)

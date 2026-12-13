@@ -153,6 +153,20 @@ of tabs whose URL exists nowhere else).
    the companion asks it not to; that is the only change seen to an existing window.
    `new-set` makes a group or window set from URLs.
 
+13. **Library tree** (2026-12-13, library stage C): `gui_library.LibraryTree` replaces the
+   list. The pane is a view: rows hold addresses (set name and child indexes) and the node
+   shown there; an edit is a change applied by `library.edit` to a fresh read, and an
+   address that no longer leads to what was shown is refused. `library.edit` takes the one
+   library-wide lock (`flock` on `.lock` in the folder), reads the named sets, applies the
+   change and writes each set atomically (staged beside it, then renamed), in the order the
+   change gives; a cross-set move writes the destination first. `save`, `rename` and
+   `delete` take the same lock; readers take none. Undo restores a step's bytes, in reverse
+   order, only if every file still has what the step wrote. This design was ratified after
+   fourteen review rounds kept finding gaps in a cache-and-patch approach (library:7).
+   `from_dict` checks each field's type (`model.FIELD_TYPES`); a fixed-seed fuzz test
+   requires the listing and the pane never to raise on corrupted sets. Tests drive the drop
+   handlers directly; a real drag by hand is part of the stage's closure.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default

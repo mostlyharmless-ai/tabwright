@@ -136,11 +136,27 @@ uv sync --extra gui && uv run tabwright gui     # or: pip install 'tabwright[gui
 A tree of windows, groups and tabs over the same model. Drag and drop moves tabs
 between windows and groups and groups between windows; illegal drops are refused.
 Right-click shows the tools that apply to the selected node kind, plus rename,
-group, ungroup, drop and new window. The top row selects browser and profile, shows
-whether it is running, and offers stop, forced stop, start, and apply (enabled only
-while the browser is stopped). The library pane saves the selection as a named set
-(asking before it replaces one) and loads sets into the selection; it re-reads the library
-folder whenever it changes, and Refresh re-reads it on demand. Reports appear in the pane below the tree.
+group, ungroup, drop and new window; on a window, **Deploy window** opens a copy of it in
+the running browser as a new window, sending only that window. The top row selects
+browser and profile, shows whether it is running, and offers stop, forced stop, start,
+and apply (enabled only while the browser is stopped). Reports appear in the pane below
+the tree.
+
+The **library pane** shows every named set as a tree: each set, then its windows, groups
+and tabs. Editing happens in place and is written to the set files at once:
+
+- drag within the library to move tabs between groups and sets, groups between windows
+  and sets, and to reorder (tabs go into groups or windows, groups into windows);
+- drag from the main tree onto empty library space to make a new set, or onto a set to
+  copy into it; drag from the library into the main tree to insert a copy;
+- double-click or F2 renames a set or a group; Delete removes the selection;
+- right-click: Open in browser (a new window; nothing else changes), Duplicate, Colour,
+  Rename, Delete, New set from URLs…;
+- Ctrl+Z (or Undo) reverts the last library edit.
+
+Sets stay templates, so copies never carry the running browser's ids. The pane re-reads the
+library folder whenever it changes, so sets written by the CLI or an agent appear by
+themselves.
 
 ## Live: the companion extension
 
