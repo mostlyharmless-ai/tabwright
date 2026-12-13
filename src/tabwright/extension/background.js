@@ -145,10 +145,15 @@ async function apply(session, replace) {
         if (liveTabs.has(id)) desired.set(id, it.kind === "group" ? keptGroup.get(it) ?? -1 : -1);
       }
   // Stage incoming members first, so a kept group whose every member is replaced is never
-  // emptied (and deleted) by the ungroup below.
+  // emptied (and deleted) by the ungroup below. Only tabs already in the group's window: moving
+  // a window's last tab elsewhere would close that window. Tabs from other windows arrive in
+  // the placement pass, as before.
   const staged = new Set();
   for (const gid of new Set(keptGroup.values())) {
-    const incoming = [...liveTabs.values()].filter((t) => desired.get(t.id) === gid && t.groupId !== gid);
+    const win = liveGroups.get(gid).windowId;
+    const incoming = [...liveTabs.values()].filter(
+      (t) => desired.get(t.id) === gid && t.groupId !== gid && t.windowId === win,
+    );
     // Any membership change can delete a group (an exchange empties the other side): a group
     // gone by now is skipped here and created new below.
     if (!incoming.length || !(await chrome.tabGroups.get(gid).catch(() => null))) continue;
@@ -168,6 +173,8 @@ async function apply(session, replace) {
     }
     if (!flat.length) continue;
     let winId = w.extra && w.extra.windowId;
+    // An earlier window's pass may have taken this window's last tab, and Chrome closed it.
+    if (liveWins.has(winId) && !(await chrome.windows.get(winId).catch(() => null))) liveWins.delete(winId);
     if (!liveWins.has(winId)) {
       const first = flat[0].tab;
       const fid = first.extra && first.extra.tabId;
