@@ -341,3 +341,18 @@ Spec: planner-architecture
 Stage 1 of agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG), "Decision: the agent-use plan is ratified for execution, in four stages", is open on its own thread: agent-usage-stage-1-safety:0 (01M9PH4WP1M01XJ4NZY3CNYG50), "CHARTER — stage 1, safety: housekeeping, truthful live dry-run, close guard". It covers issues 3, 4, 5 and 6. Conformance, deviations and review for the stage are recorded there; this thread carries only stage openings, closures and plan changes from here on.
 
 <!-- Entry-ID: 01M9PH6YV4JE7646E110YM6HTN -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:28:19Z
+Index: 8
+Role: scribe
+Type: Note
+Title: Stage 1 merged (closure pending the companion reload); stag…
+
+Spec: planner-architecture
+
+**Stage 1.** Pull request 14 merged as `8ef2fa7` on Caleb's approval; issues 3, 4, 5 and 6 closed. The stage's charter was amended during review to put the close guard inside the companion as well: agent-usage-stage-1-safety:6 (01M9PJA1K6638EE4SHKW2QY9CB), "Decision: charter amended — the close guard is enforced inside the extension, on normal windows only". The stage closes once the companion is reloaded in the working browser and `tabwright live status` confirms it.
+
+**Stage 2.** Open on its own thread: agent-usage-stage-2-reads:0 (01M9PKMSV0A9EXMQQKYW4EMQTJ), "CHARTER — stage 2, narrow reads and selection by name: find, list PATH, tab paths, selectors". It covers issues 7, 8 and 9.
+
+<!-- Entry-ID: 01M9PKNK7GDNTJ7Z5KX5Q69CXF -->
