@@ -12,6 +12,10 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+# The shape of the JSON documents tabwright writes. Raise it when that shape changes in a way an
+# existing reader could misread, and say what changed in docs/PLAN.md.
+SCHEMA_VERSION = 1
+
 GROUP_COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"]
 
 
@@ -88,6 +92,11 @@ def from_dict(d: dict) -> Node:
     if not isinstance(d, dict):
         raise ValueError(f"expected an object, got {type(d).__name__}")  # noqa: TRY004 - one error type for a bad file
     d = dict(d)
+    version = d.pop("schema_version", None)  # on the top-level document; tolerated anywhere
+    if isinstance(version, int) and version > SCHEMA_VERSION:
+        raise ValueError(
+            f"written by a newer tabwright (schema_version {version}; this one reads up to {SCHEMA_VERSION})"
+        )
     kind = d.pop("kind", "tab" if "url" in d else None)
     try:
         if kind == "tab":
@@ -106,7 +115,10 @@ def from_dict(d: dict) -> Node:
 
 
 def dumps(node: Node) -> str:
-    return json.dumps(to_dict(node), indent=2, ensure_ascii=False) + "\n"
+    """A JSON document: the node, with the schema version on its top-level object."""
+    return (
+        json.dumps({"schema_version": SCHEMA_VERSION, **to_dict(node)}, indent=2, ensure_ascii=False) + "\n"
+    )
 
 
 def loads(text: str) -> Node:
@@ -287,6 +299,10 @@ SCHEMA = {
     "type": "object",
     "required": ["kind", "windows"],
     "properties": {
+        "schema_version": {
+            "type": "integer",
+            "description": "shape of this document; absent in files written before versioning",
+        },
         "kind": {"const": "session"},
         "browser": {"type": "string"},
         "windows": {"type": "array", "items": {"$ref": "#/$defs/window"}},

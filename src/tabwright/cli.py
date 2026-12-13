@@ -256,6 +256,7 @@ def cmd_color(a):
 
 def cmd_schema(a):
     doc = {
+        "schema_version": model.SCHEMA_VERSION,
         "model": model.SCHEMA,
         "browsers": sorted(adapters.BROWSERS),
         "sources": {
@@ -288,6 +289,10 @@ def cmd_schema(a):
             "Only groups carry colour; `color` wraps a bare tab in a one-tab group.",
             "Window geometry x/y are ignored by Wayland compositors; width/height/state apply.",
             "Nothing prompts; stdout is data, stderr is commentary.",
+            (
+                "Every JSON document carries schema_version on its top-level object; one newer than "
+                "schema_version above is refused."
+            ),
         ],
     }
     print(json.dumps(doc, indent=2))

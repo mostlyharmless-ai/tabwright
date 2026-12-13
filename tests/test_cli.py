@@ -185,3 +185,26 @@ def test_group_tabs_carry_kind_and_edited_json_loads(tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["list", "-f", str(f)])
     assert "not a valid session" in str(e.value)
+
+
+def test_schema_version_written_read_and_guarded(tmp_path, capsys):
+    f = tmp_path / "s.json"
+    f.write_text(model.dumps(_named()))
+    cli.main(["list", "-f", str(f), "--json"])
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["schema_version"] == model.SCHEMA_VERSION and doc["kind"] == "session"
+    assert "schema_version" not in json.dumps(doc["windows"])  # top level only
+    cli.main(["list", "-f", str(f), "--json", "group:work"])
+    assert json.loads(capsys.readouterr().out)["schema_version"] == model.SCHEMA_VERSION
+    cli.main(["schema"])
+    assert json.loads(capsys.readouterr().out)["schema_version"] == model.SCHEMA_VERSION
+
+    assert model.loads(model.dumps(_named())) == _named()  # round trip
+    old = model.to_dict(_named())  # an unversioned file, as written before
+    assert "schema_version" not in old and model.from_dict(old) == _named()
+
+    newer = {**json.loads(model.dumps(_named())), "schema_version": model.SCHEMA_VERSION + 1}
+    f.write_text(json.dumps(newer))
+    with pytest.raises(SystemExit) as e:
+        cli.main(["list", "-f", str(f)])
+    assert "written by a newer tabwright" in str(e.value)

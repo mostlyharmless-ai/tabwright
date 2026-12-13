@@ -50,8 +50,10 @@ the GUI context menu and the MCP `run` tool pick the new tool up without further
 ## Compatibility promises
 
 `tabwright list --json` output and `tabwright schema` are consumed by scripts and agents.
-A change to the model's JSON shape needs a schema version bump and a note in `docs/PLAN.md`
-before it ships.
+Every JSON document carries `schema_version` (`model.SCHEMA_VERSION`) on its top-level
+object. A change to the model's JSON shape that an existing reader could misread raises
+it, with a note in `docs/PLAN.md`, before it ships. Adding an optional key does not. A
+reader refuses a document newer than it knows; one without the field predates versioning.
 
 ## Adding a browser
 

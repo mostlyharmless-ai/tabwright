@@ -129,6 +129,12 @@ of tabs whose URL exists nowhere else).
    `list --file FILE --json` compatibility surface; it is additive and changes no existing
    key. The schema has no version field to bump; whether to add one is open. Older files
    still load: a node with a `url` and no `kind` is a tab.
+10. **Schema version** (2026-12-12): every JSON document tabwright writes now carries
+   `"schema_version": 1` on its top-level object (`model.dumps`). Version 1 is the shape
+   after item 9. A document without the field predates versioning and loads as before; a
+   higher version is refused as written by a newer tabwright. `tabwright schema` reports
+   the version. Raise it for any shape change an existing reader could misread, with a note
+   here; an optional key does not need it. Messages to the companion carry no version.
 
 ## Open verifications
 
