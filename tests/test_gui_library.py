@@ -374,7 +374,7 @@ def test_a_set_without_read_permission_is_listed_and_not_fatal(win, monkeypatch)
     monkeypatch.setattr(w.lib, "status", shown.append)
     rows(w)["locked"].setSelected(True)
     w.lib.delete_selected()  # cannot be snapshotted for undo: refused with a reason, no crash
-    assert locked.exists() and "cannot read locked.json" in shown[-1]
+    assert locked.exists() and "locked.json" in shown[-1] and "not changed" in shown[-1]
 
 
 def test_a_session_set_dropped_between_windows_lands_there(win):
@@ -387,3 +387,28 @@ def test_a_session_set_dropped_between_windows_lands_there(win):
     rows(w)["all"].setSelected(True)
     w.insert_copies(w.lib.selected_copies(), None, 0)  # dropped before Window 0
     assert len(w.session.windows) == 4 and w.session.windows[2] is first
+
+
+def test_a_move_that_fails_halfway_is_put_back(win, monkeypatch):
+    w = win
+    library.save("work", _named().windows[0].items[1])
+    library.save("docs", _named().windows[1])
+    w.lib.refresh(force=True)
+    before = {n: (library.library_dir() / f"{n}.json").read_bytes() for n in ("work", "docs")}
+    real_save, calls = library.save, []
+
+    def flaky(name, node, force=False):
+        calls.append(name)
+        if len(calls) == 2:
+            raise PermissionError(13, "Permission denied", str(library.library_dir() / f"{name}.json"))
+        return real_save(name, node, force)
+
+    monkeypatch.setattr(library, "save", flaky)
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    ci = find(w, "work", "CI")
+    target, tset, index = w.lib.target_at(rows(w)["docs"], ON)
+    w.lib.move_within([(ci.data(0, NODE), "work")], target, tset, index)
+    assert len(calls) == 2 and "not changed" in shown[-1]
+    assert {n: (library.library_dir() / f"{n}.json").read_bytes() for n in ("work", "docs")} == before
+    assert not w.lib.undo_stack  # nothing recorded for an edit that did not happen

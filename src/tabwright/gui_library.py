@@ -318,8 +318,12 @@ class LibraryTree(QTreeWidget):
         changed on disk since the pane read them; otherwise refuse, re-read and say which."""
         try:
             return self._write(names, deleted, created, replace)
-        except OSError as e:  # a file we cannot read cannot be checked or kept for undo
-            self.status(f"not changed: cannot read {Path(e.filename or '').name}: {e.strerror}")
+        except OSError as e:  # unreadable or unwritable: nothing is left changed (see _write)
+            self.status(f"not changed: {Path(e.filename or '').name}: {e.strerror}")
+            self.refresh(force=True)
+            return False
+        except SystemExit as e:
+            self.status(f"not changed: {e}")
             self.refresh(force=True)
             return False
 
@@ -330,10 +334,21 @@ class LibraryTree(QTreeWidget):
             self.refresh(force=True)
             return False
         step = [(self.path(n), _bytes(self.path(n))) for n in {*names, *deleted, *created}]
-        for n in {*names, *created}:
-            library.save(n, self.sets[n], force=True)
-        for n in deleted:
-            library.delete(n)
+        try:
+            for n in {*names, *created}:
+                library.save(n, self.sets[n], force=True)
+            for n in deleted:
+                library.delete(n)
+        except (OSError, SystemExit):
+            # one file failed after others were written: put every file back, so a move across sets
+            # is never left half done (tabs duplicated, or gone from both)
+            for path, before in step:
+                with contextlib.suppress(OSError):
+                    if before is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.write_bytes(before)
+            raise
         self.record(step)
         self.refresh(force=True)
         return True
