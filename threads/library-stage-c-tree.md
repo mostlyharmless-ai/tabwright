@@ -96,3 +96,48 @@ The P1 streak stood at one; the trip-wire did not fire.
 **State:** 75 tests; CI green on `bd442c8`. Round 5 could not run because the reviewer (Codex) hit its usage limit, resetting at 02:17 local time. Closure criterion 2, Caleb's real drag by hand, is still to do.
 
 <!-- Entry-ID: 01M9Q6TZZM172FVKJB20GSXZVY -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T08:55:13Z
+Index: 3
+Role: planner
+Type: Note
+Title: DESIGN NOTE — trip-wire halt after review round 14: how far…
+
+Spec: planner-architecture
+
+**The halt.** Review rounds 13 and 14 of pull request 28 each produced a new P1 in the same subsystem, the library's file writes. Per intent-alignment-canon:3 (01M02768EC853A3EFZA3NAVHB4), the review-fix loop stops here until the missing design is written down (this entry) and Caleb directs. The branch head is `252dd85`. No code has changed since round 14.
+
+## How we got here
+
+The ratified design, library:2 (01M9Q31GZMF74WJGKZ6ANFYZJE), says "every edit writes the affected set files at once" and that undo restores "the files it wrote". Fourteen rounds have pushed what "safe" means for those writes, one finding at a time:
+
+- **Round 3:** the pane writes a file only if it is byte-identical to what it last read.
+- **Rounds 6 and 7:** multi-file edits and undo are all-or-nothing.
+- **Round 13:** never write in place; stage the new contents, then rename atomically.
+
+Round 14 asks for the remaining two steps:
+
+1. **Commit-phase failure (P1).** A multi-file change stages every file, then renames each over its target. If a later rename (or a deletion) fails, the earlier renames stay, so a move between two sets is left half done while the GUI reports "not changed". A rename on the same filesystem fails only for unusual causes, such as the folder's permissions changing at that instant or a target replaced by a directory. Disk space cannot cause it.
+2. **Check-to-commit race (P2).** Between the pane's byte check and its rename, a CLI or agent save of the same set can land and be overwritten. The window is the time to stage and rename, milliseconds. Closing it needs a lock that both the CLI and the GUI take.
+
+## Options
+
+**A. Complete the protocol.**
+- A library-wide lock file (an advisory `flock`) taken by every writer, CLI and GUI alike, from the check through the commit.
+- Commit-phase rollback: before the renames, hard-link each original to a backup, which costs no disk space; on failure, rename the backups back; on success, remove them.
+- Mechanism: (a) the above; (b) rides the ratified "every edit writes the affected set files at once" and stage A's rule against silent overwrite; (c) builds no journal and no crash recovery beyond removing leftover staged and backup files at the next start.
+- Cost: a cross-process protocol in the CLI as well as the GUI, more tests, and probably more review rounds. It goes well beyond what library:2 described.
+
+**B. Stop at the current mechanism and document the two residual windows.**
+- The README states that the pane's protection against outside changes covers changes made before an edit starts, not a save landing in the same few milliseconds.
+- It also states that a multi-file edit is atomic against a full disk, but not against a filesystem error at the instant of renaming.
+- An issue is filed for option A, to do later as its own stage if wanted.
+
+## Recommendation
+
+**B, with A filed as an issue.** The library is written by one person's GUI and an occasional CLI or agent save. The race needs two writers within milliseconds on the same set, and the commit failure needs a filesystem fault at the moment of rename. Neither can be caused by the disk filling up, which round 13 did fix. Option A adds a locking protocol to every writer for risks of that size. If the library ever gains concurrent automated writers (several agents saving sets), A becomes worth it, and the issue keeps it ready.
+
+Independently of this, closure criterion 2 is still open: Caleb's real drag by hand.
+
+<!-- Entry-ID: 01M9Q9T18CQV7KDT6VGDG3QGDY -->
