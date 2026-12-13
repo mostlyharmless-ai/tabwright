@@ -288,3 +288,24 @@ Updates agent-usage-stage-1-safety:4 (01M9PH8HW2M4XRC0H6VXQC98YX), "CONFORMANCE 
 **Merge:** waits on Caleb's approval of this merge. After it: update the main checkout, reload the companion in the working browser, confirm with `tabwright live status`, then a Closure entry here.
 
 <!-- Entry-ID: 01M9PK9RTGAS5C7JGZ0421HQ0N -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:27:22Z
+Index: 10
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #14 merged as 8ef2fa7; closure waits on th…
+
+Spec: implementer-code
+
+Updates agent-usage-stage-1-safety:4 (01M9PH8HW2M4XRC0H6VXQC98YX), "CONFORMANCE — PR #14".
+
+- Caleb approved this merge, 2026-12-12: asked "Do you approve merging pull request 14?", he answered "Yes, I do."
+- Squash-merged at the reviewed head `acfdcee` as `8ef2fa7` on `main`. Issues 3, 4, 5 and 6 closed with it.
+- The workstation's main checkout is fast-forwarded to `8ef2fa7`. Because the installed command is an editable install of that checkout, the Python-side guard, the live dry-run report and `--version` are in effect for every session now.
+- The working browser still runs the old companion script: `tabwright live status` there prints the stale-script warning. Until the companion is reloaded on the extensions page, a live apply in that browser has the Python preflight only and can still close tabs in popup and app windows.
+- No scope changed at merge beyond what the earlier conformance updates record.
+
+Closure of the stage follows once `live status` in the working browser reports the guarded script.
+
+<!-- Entry-ID: 01M9PKKVPY5YV2GH2TQ70P3TQJ -->
