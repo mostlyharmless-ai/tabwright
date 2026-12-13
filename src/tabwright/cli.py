@@ -103,7 +103,13 @@ def emit(s: model.Session, a, note: str = "") -> None:
         print(f"wrote {a.out}", file=sys.stderr)
     elif a.apply and a.live:
         after = live.apply(s, a.browser, a.data_dir, replace=a.replace)
-        print(f"applied live: {len(after.windows)} windows, {len(after.tabs())} tabs", file=sys.stderr)
+        r = after.extra.get("reconcile")  # companion 0.1.3+
+        groups = f"; groups kept {r['kept']}, created {r['created']}" if r else ""
+        fell = f"; {r['fallback']} window(s) rebuilt by the fallback" if r and r["fallback"] else ""
+        print(
+            f"applied live: {len(after.windows)} windows, {len(after.tabs())} tabs{groups}{fell}",
+            file=sys.stderr,
+        )
     elif a.apply:
         ad = adapters.get(a.browser)
         if ad.pids(a.browser, a.data_dir):
