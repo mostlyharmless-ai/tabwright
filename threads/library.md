@@ -175,3 +175,19 @@ Each pull request merges only on Caleb's approval of that merge. Reloading the c
 [watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13. Asked to approve merging pull request 26, to choose between approving the extension change for an append-only open (recommended) or accepting the gap, and "Do you approve this restaging into stage C?", he answered: "approve merge of PR 26, extension change, and stage C".]
 
 <!-- Entry-ID: 01M9Q4KD74ANAZ8YZ9Q5WMSHP1 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T08:08:15Z
+Index: 5
+Role: scribe
+Type: Note
+Title: Stages A and B merged; stage C in review (PR 28, rebased on…
+
+Spec: planner-architecture
+
+- **Stage A** closed: pull request 26, `48da8bb`.
+- **Stage B** closed: pull request 27, `e697851`: `open`, `new-set`, and companion 0.1.4's append-only `open` request. The working browser needs a companion reload to get 0.1.4.
+- **Stage C** is in review: pull request 28, now based on `main` at `9fa600f`. Four Codex rounds so far. Round 5 waits on the reviewer's quota, and Caleb's drag by hand is still to do.
+- **Filed during stage C:** issue 29, the main tree's value-comparison drag bug, which predates this program.
+
+<!-- Entry-ID: 01M9Q740THR4PQMVJ6RFR1T03B -->
