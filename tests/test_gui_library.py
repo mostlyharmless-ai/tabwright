@@ -5,6 +5,7 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QDialog, QInputDialog, QMessageBox
 
 from tabwright import library, model
@@ -192,3 +193,39 @@ def test_save_selected_asks_before_replacing(win, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
     w.lib_save()
     assert isinstance(disk("taken"), model.Window)  # not replaced
+
+
+def test_a_group_selected_with_its_own_tab_acts_once(win):
+    w = win
+    library.save("all", _named())
+    w.lib.refresh(force=True)
+    find(w, "all", "Docs").setSelected(True)
+    find(w, "all", "B").setSelected(True)  # a tab inside the selected group
+    assert len(w.lib.selected_copies()) == 1  # the group, once; not the tab again
+    w.lib.delete_selected()
+    assert disk("all").windows[1].items == []  # the group went; no crash
+    w.lib.undo()
+    w.lib.clearSelection()
+    find(w, "all", "Docs").setSelected(True)
+    find(w, "all", "x").setSelected(True)
+    moving = [(it.data(0, NODE), it.data(0, SET)) for it in w.lib.top_selected()]
+    target, tset, index = w.lib.target_at(rows(w)["all"].child(0), ON)  # Window 0
+    w.lib.move_within(moving, target, tset, index)
+    moved = disk("all").windows[0].items[-1]
+    assert isinstance(moved, model.Group) and moved.title == "Docs" and len(moved.tabs) == 2  # whole
+
+
+def test_a_whole_set_drags_out_into_the_main_tree(win):
+    w = win
+    library.save("one-tab", _named().windows[0].items[0])  # a single-tab set
+    w.lib.refresh(force=True)
+    assert rows(w)["one-tab"].flags() & Qt.ItemFlag.ItemIsDragEnabled
+    w.set_session(_named(), "test")
+    rows(w)["one-tab"].setSelected(True)
+    group = w.session.windows[0].items[1]
+    w.insert_copies(w.lib.selected_copies(), group, 0)
+    assert group.tabs[0].title == "Inbox"
+    before = (library.library_dir() / "one-tab.json").read_text()
+    moving = [(it.data(0, NODE), it.data(0, SET)) for it in w.lib.top_selected() if it.parent()]
+    w.lib.move_within(moving, rows(w)["one-tab"].data(0, NODE), "one-tab", 0)  # a set row is not moved
+    assert (library.library_dir() / "one-tab.json").read_text() == before

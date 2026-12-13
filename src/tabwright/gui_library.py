@@ -201,7 +201,7 @@ class LibraryTree(QTreeWidget):
                 row.setForeground(0, QColor("#888"))
                 row.setFlags(row.flags() & ~(Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled))
                 continue
-            row.setFlags(row.flags() & ~Qt.ItemFlag.ItemIsDragEnabled)  # a set itself is not moved
+            row.setFlags(row.flags() | Qt.ItemFlag.ItemIsDragEnabled)  # dragged out as a copy; never moved
             if isinstance(sets[name], Group):
                 self.style_group(row, sets[name], title_column=False)
             self.fill(row, sets[name], name)
@@ -239,6 +239,21 @@ class LibraryTree(QTreeWidget):
         it.setToolTip(
             0, f"group '{g.title or '(untitled)'}', {g.color}{', collapsed' if g.collapsed else ''}"
         )
+
+    def top_selected(self) -> list[QTreeWidgetItem]:
+        """The selection without items whose ancestor is selected too: acting on a group and on
+        one of its own tabs would act twice, and the second time on something already gone."""
+        chosen = set(map(id, self.selectedItems()))
+
+        def covered(it):
+            p = it.parent()
+            while p is not None:
+                if id(p) in chosen:
+                    return True
+                p = p.parent()
+            return False
+
+        return [it for it in self.selectedItems() if not covered(it)]
 
     def items(self):
         stack = [self.invisibleRootItem()]
@@ -306,7 +321,7 @@ class LibraryTree(QTreeWidget):
         if event.source() is None:  # from another application
             return
         if event.source() is self:
-            moving = [(it.data(0, NODE), it.data(0, SET)) for it in self.selectedItems() if it.parent()]
+            moving = [(it.data(0, NODE), it.data(0, SET)) for it in self.top_selected() if it.parent()]
             self.move_within(moving, target, tset, index)
         else:
             self.copy_in(self.main_tree_nodes(), target, tset, index)
@@ -361,7 +376,7 @@ class LibraryTree(QTreeWidget):
     def selected_copies(self) -> list[Node]:
         """Template copies of what is selected here, for a drop into the main tree."""
         return [
-            library.template(it.data(0, NODE)) for it in self.selectedItems() if it.data(0, NODE) is not None
+            library.template(it.data(0, NODE)) for it in self.top_selected() if it.data(0, NODE) is not None
         ]
 
     # ------------------------------------------------------------ in place
@@ -422,7 +437,7 @@ class LibraryTree(QTreeWidget):
             self.write([item.data(0, SET)])
 
     def delete_selected(self):
-        items = self.selectedItems()
+        items = self.top_selected()
         sets = [it.data(0, SET) for it in items if it.parent() is None]
         inner = [(it.data(0, NODE), it.data(0, SET)) for it in items if it.parent() is not None]
         inner = [(n, s) for n, s in inner if s not in sets]
