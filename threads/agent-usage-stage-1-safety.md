@@ -102,3 +102,33 @@ Recorded as they stand in the work about to be opened as a pull request. Charter
 Narrowing, none: every sentence of the charter's quoted text is implemented. The refusal message words the reason differently from the charter's example sentence and gives the count of tabs, as the charter asks.
 
 <!-- Entry-ID: 01M9PH6DHFVV6QVX8PFKX8FRSP -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:46:15Z
+Index: 4
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #14: close guard, truthful live dry-run, -…
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/14, branch `agent-safety`, commit `7f6b088`, against `main` at `2092e87`.
+
+**Implements:** the whole of the text quoted in agent-usage-stage-1-safety:0 (01M9PH4WP1M01XJ4NZY3CNYG50), "CHARTER — stage 1, safety", ratified by agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG).
+
+**Items covered, by charter sentence:**
+- "`--version`": `cli.py`, parser. Issue 3.
+- "a four-field issue template": `.github/ISSUE_TEMPLATE/agent-friction.md`. Issue 4. The label was created when the issues were filed.
+- "The live snapshot records the tab ids it saw in the session's `extra`": `live.snapshot`, key `seen`.
+- "take a fresh snapshot and compute the change by id": `live.change`, called from `live.apply` and from the dry-run branch of `cli.emit`.
+- "`--dry-run --live` prints that change (counts on stderr, the full list with `--json`)": `cli.emit`. Issue 5. The close and open lists are also printed on stderr, which is more than the sentence asks.
+- "Apply refuses (exit 1, reason on stderr) ... unless an explicit `--replace`": `live.apply`, `--replace` in the sink flags. Issue 6.
+- Verification sentences: three unit tests added; the three scratch-profile cases observed and recorded in the pull request body and at agent-usage:5 (01M9PFK3DXDT0KR0SYCEDF05RT).
+
+**Deviations:** agent-usage-stage-1-safety:3 (01M9PH6DHFVV6QVX8PFKX8FRSP), "DEVIATIONS — three additions beyond the charter text, and one of sequence": the GUI override after asking; the guard reaching the MCP `push` tool with no override; `/.local/` in `.gitignore`; code written before the charter was posted. No narrowing.
+
+**Not verified:** the Firefox live bridge; the GUI override dialog by hand.
+
+**Merge:** waits on review and on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9PH8HW2M4XRC0H6VXQC98YX -->
