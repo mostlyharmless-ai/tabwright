@@ -177,3 +177,29 @@ Pull request 14 merges as it is: it closes the common cases (stale snapshot, ses
 Yes. The second finding means a live apply can close a tab that no read of the browser would ever have shown; a guard that leaves that open does not deliver what this stage is for.
 
 <!-- Entry-ID: 01M9PHEMF80BQX1FXBGBZTB45M -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:04:32Z
+Index: 6
+Role: planner
+Type: Decision
+Title: Decision: charter amended — the close guard is enforced ins…
+
+Spec: planner-architecture
+
+## What is decided
+
+The charter of this stage, agent-usage-stage-1-safety:0 (01M9PH4WP1M01XJ4NZY3CNYG50), is amended as proposed in agent-usage-stage-1-safety:5 (01M9PHV1FHMT1YQ1EQK2S7SP3P), "DESIGN NOTE — review round 1 found two holes the charter's 'no extension change' cannot close".
+
+- The words "Python only, no extension change" and closure criterion 3's "No change to the companion extension" are withdrawn for this stage. The rest of criterion 3 stands: no change to the model's JSON shape outside `extra`.
+- The mechanism in section "Proposed mechanism", parts (a), (b) and (c) of that note, is the ratified design for the fix: apply limited to tabs in normal windows; the seen-list and the replace flag sent with the `apply` request and checked by the extension before it changes anything; the Python preflight kept; companion version 0.1.2 with `live status` reporting an older companion.
+- Added closure criteria: a scratch-profile case showing a tab in a popup window survives a live apply, and a case showing the extension itself refuses an unseen close.
+
+## What it does not cover
+
+Anything in part (c) of the note; issue 13; merging. Reloading the companion in the working browser after merge is Caleb's step.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-12. Shown the two review findings and the choice between amending the charter to allow a small extension change (recommended) or merging as it is, he answered: "Go with your recommendation, please."]
+
+<!-- Entry-ID: 01M9PJA1K6638EE4SHKW2QY9CB -->
