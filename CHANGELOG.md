@@ -1,74 +1,65 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-13)
 
-- With identical tabs in a session (same URL, title and flags), the GUI main tree's drag,
-  drop, ungroup and group-tabs, and the CLI's `drop`, `move` and `color`, could act on a twin
-  instead of the tab named. They now match the node itself.
+Safer live writes, reading and naming by title, a split MCP surface, and a library you can
+edit by drag and drop and deploy as running windows. **After upgrading, reload the companion
+extension** on the browser's extensions page; `tabwright live status` shows its version.
 
-- GUI library pane is a tree of every set's windows, groups and tabs, edited by drag and
-  drop (within the library, from the main tree, into the main tree), rename in place,
-  right-click actions (Open in browser, Duplicate, Colour, Rename, Delete, New set from
-  URLs…) and undo. The main tree's window menu gains Deploy window.
-- Every library write (CLI `save`, `rename`, `delete`; the GUI pane; undo) goes through one
-  library-wide lock, reads the sets it changes fresh, and writes each file by staging it and
-  renaming it into place, so a full disk never truncates a set and a CLI or agent change is
-  never overwritten. A move between sets writes the destination first: a failure can leave
-  a duplicate, never a loss.
-- Reading model JSON checks every field's type against the schema; a malformed file is
-  reported as unreadable instead of failing later.
+### Live writes
+- A live apply refuses to close a tab the session never saw (one opened since the snapshot,
+  or any open tab when the session was not read live); `--replace` overrides. The check runs
+  in the CLI and again inside the extension, and apply only touches normal windows: tabs in
+  popup and app windows were previously closed by any live apply.
+- `--dry-run` with `--live` lists the tabs that would close and open and counts the moves;
+  `--json` prints the same as data.
+- A live apply keeps existing groups and edits them in place instead of dissolving and
+  rebuilding every group: group ids survive, and Brave's saved-tab-group store no longer
+  gains an orphaned record per group per apply. Each window is checked afterwards and
+  rebuilt the old way if it does not match; the CLI reports groups kept and created.
 
-- `open NAME...` opens named sets as a new window (or one each with `--separate`) in the
-  running browser, adding to it and changing nothing else; `--dry-run` shows what opens.
-  Companion 0.1.4 does this with an append-only request that never reads or moves existing
-  tabs; with an older companion, `open` falls back to a reconcile and says so. Reload the
-  extension after upgrading.
-- `new-set NAME --group TITLE | --window URL...` makes a named set from URLs (or `-` to read
-  them from stdin).
-
-- Named sets are templates: saving and loading drop the running browser's ids, so applying
-  a set opens copies instead of moving open tabs. Older sets are stripped when loaded.
-- `save` refuses to replace an existing set without `--force`; the GUI asks first.
-- The GUI library pane follows the library folder, so sets written by the CLI or an agent
-  appear without a restart; a Refresh button re-reads it on demand.
-
-- JSON documents carry `"schema_version": 1` on their top-level object, and `tabwright
-  schema` reports it. Files without it still load; a newer version is refused.
-
-- Tabs inside a group now carry `"kind": "tab"` in the JSON, as the schema always required,
-  so a tab can be moved out of a group by editing the JSON. Files without it still load. A
-  session file that fails to load is reported as "not a valid session" instead of "no such
-  node".
-
-- Companion 0.1.3: a live apply keeps existing groups and edits them in place instead of
-  dissolving and rebuilding every group. Group ids now survive an apply, and Brave's
-  saved-tab-group store no longer gains an orphaned record per group per apply. Each window
-  is checked after the apply and rebuilt the old way if it does not match; the CLI reports
-  groups kept and created and any fallback. Reload the extension after upgrading.
-
-- MCP: `run` is read-only and refuses anything that writes, controls a process, changes the
-  library or an extension, reaches the network, or would block the server. Those go through
-  `push` or the new `apply` tool, both annotated destructive. `snapshot` reads the running
-  browser when the companion is connected and reports its source. Fuller server instructions.
-
+### Reading and naming
 - `find TEXT [PATH]`: every tab whose URL or title contains TEXT, with its path, window and
-  group; `--json` for data.
-- `list [PATH]` shows one window, group or tab; with `--json` it prints that node. `list
-  --json` with no path is unchanged.
+  group.
+- `list [PATH]` shows one window, group or tab; with `--json`, that node.
 - Selectors wherever a path is accepted: `group:TITLE`, `tab:TEXT`, with an optional path
   prefix. Exactly one match resolves; otherwise exit 1 listing the candidates.
-- The text listing starts every line with the node's full path, tabs included.
+- The text listing starts every line with the node's full path.
 
-- Live apply refuses to close a tab the session never saw (opened since the snapshot, or
-  any open tab when the session was not read live); `--replace` overrides (`replace` on the
-  MCP `push` tool). The GUI asks.
-- Companion 0.1.2: the close guard is enforced inside the extension as well, and apply only
-  touches normal windows; tabs in popup and app windows were previously closed by any live
-  apply. Reload the extension after upgrading; `live status` reports a stale script.
-- `--dry-run` with `--live` reports the tabs that would close and open and the number moved;
-  `--json` prints the same as data.
-- `tabwright --version`.
-- Issue template and `agent-friction` label for reports from agents.
+### Agents (MCP)
+- `run` is read-only. Anything that writes, controls a process, changes the library or an
+  extension, reaches the network, or would block the server goes through `push` or the new
+  `apply` tool, both annotated destructive. `snapshot` reads the running browser when the
+  companion is connected. Fuller server instructions.
+- The `agent` extra now requires `mcp>=2.0` (the server never worked with mcp 1.x).
+
+### Library
+- Named sets are templates: saving and loading drop the running browser's ids, so a set
+  opens copies instead of moving open tabs.
+- `new-set NAME --group TITLE | --window URL...` makes a set from URLs.
+- `open NAME...` opens sets as a new window in the running browser and changes nothing else,
+  through an append-only companion request.
+- The GUI library pane is a tree of every set's windows, groups and tabs, edited by drag and
+  drop (within the library, from the main tree, into the main tree), rename in place,
+  right-click actions (Open in browser, Duplicate, Colour, Rename, Delete, New set from
+  URLs…) and undo; it follows the library folder. The main tree's window menu gains Deploy
+  window.
+- Every library writer (CLI, GUI, agents) takes one library-wide lock and writes each file
+  atomically: a full disk never truncates a set, concurrent writers never overwrite each
+  other, and a move between sets can duplicate on failure but never lose. `save` refuses an
+  existing name without `--force`.
+
+### JSON and the model
+- Every JSON document carries `"schema_version": 1`; a newer version is refused.
+- Tabs inside a group carry `"kind": "tab"`, as the schema always required.
+- Reading checks every field's type; a malformed file is reported, not a crash.
+
+### Fixes
+- With identical tabs in a session, the GUI main tree and the CLI's `drop`, `move` and
+  `color` could act on a twin of the tab named; they now act on the tab itself.
+
+### Other
+- `tabwright --version`; an issue template for agent-friction reports.
 
 ## 0.1.1 (2026-12-05)
 

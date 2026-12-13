@@ -840,7 +840,7 @@ wheels = [
 
 [[package]]
 name = "tabwright"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
@@ -859,7 +859,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mcp", marker = "extra == 'agent'", specifier = ">=1.2" },
+    { name = "mcp", marker = "extra == 'agent'", specifier = ">=2.0" },
     { name = "pyside6", marker = "extra == 'gui'", specifier = ">=6.7" },
 ]
 provides-extras = ["gui", "agent"]

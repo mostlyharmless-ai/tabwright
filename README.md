@@ -2,14 +2,17 @@
 
 [![ci](https://github.com/mostlyharmless-ai/tabwright/actions/workflows/ci.yml/badge.svg)](https://github.com/mostlyharmless-ai/tabwright/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/tabwright.svg)](https://pypi.org/project/tabwright/)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/mostlyharmless-ai/tabwright/blob/main/LICENSE)
 ![python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 ![linux](https://img.shields.io/badge/platform-linux-lightgrey)
 
-**Your browser's windows, tab groups and tabs as a plain, editable model.**
-Inspect them, fix them, save pieces as named sets, recompose, and write back:
-from a CLI, a desktop GUI, or an agent over MCP. Works on the session files of a
-stopped browser, or live inside a running one through a small companion extension.
+**A tab manager for people with too many tabs, and for the AI agents that help them.**
+tabwright reads your browser's windows, tab groups and tabs into a plain, editable model.
+Find where a page is open, tidy and dedupe, save groups and windows as a reusable library,
+assemble new windows from it, and write the result back, from a CLI, a desktop GUI, or an
+agent over MCP. It works on the session files of a stopped browser, or live inside a running
+one through a small companion extension, and supports Brave, Chrome, Chromium, Edge, Vivaldi,
+Firefox and Tor Browser on Linux.
 
 ![tabwright GUI](https://raw.githubusercontent.com/mostlyharmless-ai/tabwright/main/docs/img/gui.png)
 
@@ -29,12 +32,32 @@ the tab strip as data. Every write path honours the order you give it.
 - **Tools**: dedupe, find duplicates, check URLs, strip tracking parameters, sort, group by
   domain, export; colour; positional move. One decorated function adds a tool to the CLI,
   the GUI menu and the agent surface at once.
-- **Library**: save any session, window, group or tab as a named set; compose new sessions
-  from sets.
-- **Agents**: non-interactive CLI with stable JSON, `tabwright schema`, and `tabwright mcp`.
+- **Find and name**: `find` shows where a URL or title is open; `group:TITLE` and
+  `tab:TEXT` select by name wherever a path is accepted.
+- **Library**: save any session, window, group or tab as a reusable set, make sets from
+  URLs, edit them as a tree by drag and drop, and open them as new running windows.
+- **Safe live writes**: a dry-run lists exactly which tabs would close and open, and an apply
+  that would close a tab you never saw is refused.
+- **Agents**: non-interactive CLI with stable JSON, `tabwright schema`, and an MCP server
+  whose read and write tools are separate, with writes annotated so a client can ask first.
 
 Linux today. The model and the live bridge are platform-neutral; profile discovery and
 process control are not yet ported elsewhere.
+
+## Common tasks
+
+| You want to… | Run |
+|---|---|
+| see every window and tab group of a running browser | `tabwright list --live` |
+| find which window and group a page is open in | `tabwright find --live github.com/acme` |
+| export a tab group's URLs, or a window as Markdown | `tabwright export --live group:reading --format urls` |
+| remove duplicate tabs, safely | `tabwright dedupe --live --dry-run`, then `--apply` |
+| save a tab group to reuse later | `tabwright save reading --live group:reading` |
+| make a reusable set from a list of URLs | `tabwright new-set news --group News URL...` |
+| open saved sets as a new browser window | `tabwright open reading news` |
+| restore an exact layout after a crash | `tabwright stop --force`, edit, `--apply`, `tabwright start` |
+| let an AI agent (Claude, or any MCP client) manage tabs | `tabwright mcp` (see [Agents](#agents)) |
+| do it all by drag and drop | `tabwright gui` |
 
 ## Install
 
@@ -125,7 +148,9 @@ Library: `save NAME [PATH] [--force]`, `library`, `show NAME`, `rename OLD NEW`,
 --window) URL... | -`, `open NAME... [--separate] [--dry-run]`. A named set is a template: saving and loading drop the
 running browser's ids, so applying a set opens copies of its tabs and never moves the
 open ones. Saving over an existing name needs `--force`. Sets are plain JSON files in
-`$XDG_DATA_HOME/tabwright/library`; the GUI's library pane follows that folder.
+`$XDG_DATA_HOME/tabwright/library`; the GUI's library pane follows that folder. Every writer
+(the CLI, the GUI, an agent) takes one library-wide lock and writes each file atomically, so
+concurrent writers never overwrite each other and a full disk never truncates a set.
 
 ## GUI
 
@@ -162,6 +187,8 @@ themselves.
 
 Every source flag set accepts `--live`: the session is read from the running browser
 instead of its session file, and `--apply` writes back into the running browser.
+`tabwright open` uses a separate, append-only request: it creates the new windows and
+touches nothing that already exists.
 
 ```sh
 tabwright live install -b brave        # host manifest + wrapper; prints the extension dir
@@ -288,7 +315,7 @@ exactly as on disk; a graceful stop lets the browser rewrite them first.
 ## Model
 
 ```json
-{"kind": "session", "browser": "brave", "windows": [
+{"schema_version": 1, "kind": "session", "browser": "brave", "windows": [
   {"kind": "window", "items": [
     {"kind": "tab", "url": "...", "title": "...", "pinned": false, "active": true, "extra": {}},
     {"kind": "group", "title": "work", "color": "blue", "collapsed": true, "tabs": [...], "extra": {}}
@@ -296,18 +323,20 @@ exactly as on disk; a graceful stop lets the browser rewrite them first.
 ], "extra": {}}
 ```
 
-`extra` carries browser-specific identifiers; the model ignores it.
+`extra` carries browser-specific identifiers; the model ignores it. `schema_version` is on
+the top-level object of every document tabwright writes; a document from a newer version is
+refused rather than misread.
 
 ## Status and roadmap
 
 Everything above is implemented and exercised against real Brave and Firefox profiles;
-`docs/PLAN.md` records the design, what has been verified and what has not. Not yet:
+[docs/PLAN.md](https://github.com/mostlyharmless-ai/tabwright/blob/main/docs/PLAN.md) records the design, what has been verified and what has not. Not yet:
 macOS and Windows profile paths, a signed Firefox build of the companion, Safari.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](https://github.com/mostlyharmless-ai/tabwright/blob/main/CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](https://github.com/mostlyharmless-ai/tabwright/blob/main/CHANGELOG.md).
 
 ## License
 
-MIT.
+[MIT](https://github.com/mostlyharmless-ai/tabwright/blob/main/LICENSE).

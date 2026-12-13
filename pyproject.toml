@@ -1,36 +1,45 @@
 [project]
 name = "tabwright"
-version = "0.1.1"
-description = "Browser session manager: windows, tab groups, tabs and extensions as a browser-neutral model"
+version = "0.2.0"
+description = "Tab manager for Brave, Chrome, Firefox and other browsers: save, edit and restore windows, tab groups and tabs from a CLI, a desktop GUI, or AI agents over MCP"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = []
 authors = [{ name = "MostlyHarmless-AI" }]
-keywords = ["browser", "tabs", "tab-groups", "session", "brave", "chrome", "firefox", "mcp", "pyside6"]
+keywords = [
+  "tab-manager", "tabs", "tab-groups", "browser", "session-manager", "session-restore", "bookmarks",
+  "brave", "chrome", "chromium", "edge", "vivaldi", "firefox", "tor-browser", "browser-extension",
+  "mcp", "mcp-server", "model-context-protocol", "ai-agents", "llm", "cli", "gui", "pyside6", "linux",
+]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Console",
   "Environment :: X11 Applications :: Qt",
   "Intended Audience :: End Users/Desktop",
   "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
   "License :: OSI Approved :: MIT License",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Topic :: Internet :: WWW/HTTP :: Browsers",
+  "Topic :: Desktop Environment",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Topic :: Utilities",
 ]
 
 [project.urls]
 Homepage = "https://github.com/mostlyharmless-ai/tabwright"
+Documentation = "https://github.com/mostlyharmless-ai/tabwright#readme"
+Repository = "https://github.com/mostlyharmless-ai/tabwright"
 Issues = "https://github.com/mostlyharmless-ai/tabwright/issues"
 Changelog = "https://github.com/mostlyharmless-ai/tabwright/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 gui = ["PySide6>=6.7"]
-agent = ["mcp>=1.2"]
+agent = ["mcp>=2.0"]  # MCPServer and tool annotations: mcp 2 (1.x lacks MCPServer)
 
 [project.scripts]
 tabwright = "tabwright.cli:main"

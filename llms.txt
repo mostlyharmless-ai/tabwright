@@ -1,0 +1,23 @@
+# tabwright
+
+> tabwright is an open-source tab manager for Linux that reads a browser's windows, tab groups and tabs into a plain, editable model, and writes changes back: from a command line, a desktop GUI (PySide6), or AI agents over the Model Context Protocol (MCP). It supports Brave, Chrome, Chromium, Edge, Vivaldi, Firefox and Tor Browser. Install: `pip install tabwright` (extras: `gui`, `agent`).
+
+It works offline on the session files of a stopped browser, or live in a running browser through a companion extension. Live writes are safe by design: a dry run lists the tabs that would close and open, and an apply that would close a tab the session never saw is refused. A library of named sets (sessions, windows, tab groups, tabs) can be saved, made from URLs, edited as a tree by drag and drop, and opened as new running windows without touching anything else.
+
+## Docs
+
+- [README](https://github.com/mostlyharmless-ai/tabwright#readme): install, common tasks, CLI, GUI, the live bridge, agents
+- [Changelog](https://github.com/mostlyharmless-ai/tabwright/blob/main/CHANGELOG.md)
+- [Design and verification notes](https://github.com/mostlyharmless-ai/tabwright/blob/main/docs/PLAN.md)
+- [Contributing](https://github.com/mostlyharmless-ai/tabwright/blob/main/CONTRIBUTING.md)
+
+## For agents
+
+- `tabwright schema` prints the model's JSON Schema and the full command contract (sources, sinks, tools, exit codes).
+- `tabwright mcp` serves MCP tools: `run` (read-only CLI), `snapshot` (read-only), `push` and `apply` (destructive, annotated so clients can ask the user first), plus the `tabwright://schema` resource.
+- Read narrowly (`find`, `list group:TITLE`), dry-run every change, and apply only with the user's consent.
+
+## Optional
+
+- [PyPI](https://pypi.org/project/tabwright/)
+- [Issues](https://github.com/mostlyharmless-ai/tabwright/issues)
