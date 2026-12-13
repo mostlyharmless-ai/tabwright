@@ -35,3 +35,31 @@ Three helpers in `model.py`, `index_of`, `contains` and `remove`, match by ident
 2. Merged on Caleb's approval of that merge, then a Closure entry here.
 
 <!-- Entry-ID: 01M9QCK3CP1RBE9FX6TPNJNEP7 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T09:47:28Z
+Index: 1
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #30: identity matching everywhere; merge c…
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/30, branch `issue-29-identity`, head `08ce3b4`, against `main` at `070f0e1`.
+
+**Implements** issue-29-identity:0 (01M9QCK3CP1RBE9FX6TPNJNEP7): `model.index_of`, `model.contains` and `model.remove`, used at every value-based site.
+- **GUI:** `container_of`, `move_node`, drop, ungroup, group-tabs, `path_of`.
+- **CLI and tools:** `drop`, `tools.move` (with `--before`) and `tools.color`.
+
+**Deviation:** the scope is wider than the issue's wording (the main tree), as stated in the charter. Nothing else.
+
+**Verification:**
+- 90 tests, 2 new, covering every site with identical tabs in two places.
+- Both new tests fail against the code before this change, checked by setting the source changes aside.
+- CI green on Python 3.12 and 3.13.
+
+**Review:** one Codex round, with no findings.
+
+**Merge:** waits on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9QCSP7FXZ3RMN0RA2XKK6D8 -->
