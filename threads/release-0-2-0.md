@@ -85,3 +85,26 @@ Spec: implementer-code
 Closure follows once the package is on PyPI as 0.2.0 and its page's links are checked.
 
 <!-- Entry-ID: 01M9QDPWXV43KPW6BZDHVEKKJZ -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T10:08:32Z
+Index: 3
+Role: implementer
+Type: Closure
+Title: Closure — release 0.2.0: on PyPI, every page link resolves,…
+
+Spec: implementer-code
+
+Closed against release-0-2-0:0 (01M9QD771RNQ93895JQCZ8WEDW).
+
+- **On PyPI as 0.2.0.** The publish workflow run 49095987107 succeeded after Caleb approved the `pypi` environment's deployment. PyPI's JSON API reports version 0.2.0, the new summary and five project URLs.
+- **The page's links resolve.** All 15 links in the published description and project URLs return HTTP 200, including `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE` and `docs/PLAN.md`, which were broken before.
+- **GitHub release** `v0.2.0` exists on `f79e989`, with the changelog section as notes.
+- **Repository metadata:** description, homepage (PyPI) and 19 topics are set.
+
+**Screenshot difference Caleb noticed.** GitHub's rendered README and PyPI's stored description reference the same URL, `raw.githubusercontent.com/.../main/docs/img/gui.png`. That URL serves the new image, byte-identical to the repository file. GitHub serves it with `cache-control: max-age=300`. The likely cause is a browser cache on the GitHub page; that is a hypothesis, not observed, and a hard refresh should confirm it.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13: "cut a release with the changes", "approve merge of PR 31", and, after approving the pypi environment's deployment himself: "approved the deployment".]
+
+<!-- Entry-ID: 01M9QE08HV0YMRXKV8SBQ1CQ4J -->
