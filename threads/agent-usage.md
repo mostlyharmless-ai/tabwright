@@ -258,3 +258,40 @@ The reproductions quoted in issues 3, 5, 7 and 9 were run today against 0.1.1. T
 Work begins with step 1, then step 2. Each step lands as its own pull request closing its issues, and is reported here when it does.
 
 <!-- Entry-ID: 01M9PF9QYQDMRBG4NFBC381JWD -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:17:03Z
+Index: 5
+Role: implementer
+Type: Note
+Title: Safety work written and verified on a scratch profile; not …
+
+Spec: implementer-code
+
+The first stage of the plan (housekeeping, truthful live dry-run, close guard) is written and verified. It is uncommitted, in a separate clone, because no branch has been cut: the charter for the stage needs a recorded ratification of the plan first, and that authority-bearing write is waiting on Caleb.
+
+## What exists (uncommitted, against `2092e87`)
+
+- `tabwright --version` (issue 3).
+- `.github/ISSUE_TEMPLATE/agent-friction.md` (issue 4).
+- `live.snapshot` records the tab ids it saw in the session's `extra`; `live.change` computes, by tab id as the extension matches, which tabs an apply would close and open and how many would move (issue 5).
+- `--dry-run` with `--live` prints that change on stderr, and as data on stdout with `--json` (issue 5).
+- `live.apply` takes a fresh snapshot and refuses, exit 1, when the apply would close a tab the session never saw; `--replace` overrides. The guard sits in `live.apply`, so the CLI, the MCP `push` tool and the GUI all pass through it; the GUI asks before overriding (issue 6).
+- README, CHANGELOG and `docs/PLAN.md` updated. No change to the extension, to the JSON shape outside `extra`, or to the MCP server.
+
+## Verification
+
+Unit tests: 40 passed (37 before, 3 added; one existing test given a snapshot reply because every live apply now reads first). Lint and format clean.
+
+Scratch Brave profile, companion 0.1.1 loaded unpacked, the working browser untouched:
+
+1. A tab opened after the snapshot: `push --live` refused with exit 1 and all three tabs stayed open; the dry-run named the tab that would have closed.
+2. A session read from the session file (three tabs, none with ids): refused with exit 1, nothing closed.
+3. Dry-run against apply: with one tab removed and one added, the dry-run listed exactly that close and that open; the apply then did exactly that.
+4. The hazard itself, which issue 6 had stated from source: a session stripped of ids and pushed with `--replace` closed every tab and recreated all of them (all three tab ids changed). Confirmed by observation.
+
+## One thing found on the way
+
+The `tabwright` command installed on the workstation is an editable install of the main checkout, and the native host wrapper runs from that checkout too. Editing the main checkout changes the tool every session uses the moment a file is saved. Work on this plan therefore happens in a separate clone, and a change reaches the installed tool only when it is merged and the main checkout is updated.
+
+<!-- Entry-ID: 01M9PFK3DXDT0KR0SYCEDF05RT -->
