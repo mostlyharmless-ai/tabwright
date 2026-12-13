@@ -220,3 +220,41 @@ The desk's top need is "where is this URL open", and its second is "read one gro
 - Answers from any other session that drives the browser.
 
 <!-- Entry-ID: 01M9PF2K6XT0J8Y1H803CAPMWN -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:11:57Z
+Index: 4
+Role: planner
+Type: Note
+Title: Issues filed for the plan (3 to 13), and work starting on C…
+
+Spec: planner-architecture
+
+Caleb's direction to this session, 2026-12-12: "Please start the work", and "Issues *and* threads, issues first so that threads may reference them." The issues are filed on `mostlyharmless-ai/tabwright` under the new `agent-friction` label. The plan steps of the previous entry map to them as follows.
+
+**Step 1, housekeeping**
+- Add `--version`: issue 3.
+- Issue template for agent friction reports: issue 4. (The label itself exists as of today.)
+
+**Step 2, truthful live dry-run and the close guard**
+- Live dry-run does not describe the change: issue 5.
+- Live push can close tabs the pushed session never saw: issue 6.
+
+**Step 3, narrow reads and selection by name**
+- `find`: report where a URL or title is open: issue 8.
+- `list` takes no scope path; tab paths are not printed: issue 7.
+- Select nodes by group title and tab text: issue 9.
+
+**Step 4, MCP separation**
+- MCP `run`: separate read from write and mark destructive calls: issue 10.
+- MCP `snapshot` default pairs unsafely with a live push: issue 11.
+- MCP instruction string says too little: issue 12.
+
+**Verification first, change only if warranted**
+- Live apply dissolves and rebuilds every group; not atomic: issue 13.
+
+The reproductions quoted in issues 3, 5, 7 and 9 were run today against 0.1.1. Those in issues 6 and 11 (the close behaviour) are stated from the source and marked so in the issues; they get run on a scratch profile as part of step 2.
+
+Work begins with step 1, then step 2. Each step lands as its own pull request closing its issues, and is reported here when it does.
+
+<!-- Entry-ID: 01M9PF9QYQDMRBG4NFBC381JWD -->
