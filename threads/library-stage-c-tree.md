@@ -284,3 +284,30 @@ Pull request 28, head `02097dc`, based on `main`. It implements library-stage-c-
 3. **Merged on Caleb's approval of that merge:** waits on criterion 2.
 
 <!-- Entry-ID: 01M9QBBH4E3BVQVNG94VA7W9SN -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T09:29:04Z
+Index: 7
+Role: implementer
+Type: Closure
+Title: Closure — library stage C: PR #28 merged as 070f0e1; the dr…
+
+Spec: implementer-code
+
+Closed against library-stage-c-tree:0 (01M9Q51WMJ54AKMB3FNJP3K687), as amended by library:7 (01M9QAFZHWWMG0HWPG3H248M1C).
+
+1. **One pull request closing issues 24 and 25, tests green.** Pull request 28, squash-merged at the reviewed head `02097dc` as `070f0e1`; 88 tests; CI green; issues 24 and 25 closed.
+2. **The real drag by hand:** done by Caleb in the branch's GUI on a copy of his library. His words: "the drags work well".
+3. **Merged on Caleb's approval.** The workstation's main checkout is at `070f0e1`; the installed GUI has the library tree on its next start.
+
+**Review:** sixteen Codex rounds.
+- Rounds 13 and 14 tripped the halt in intent-alignment-canon:3 (01M02768EC853A3EFZA3NAVHB4).
+- Looking at all fourteen rounds together, at Caleb's prompt, showed one design weakness: an edit cache over a multi-file store with no transactions. That led to the amendment in library:7.
+- The two rounds on the amended design found three local slips (round 15), then nothing (round 16).
+
+**Left open, outside this stage:** issue 29, the main tree's own drag code comparing by value.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13, after the drag-by-hand check of the branch's GUI on a copy of his library: "the drags work well; approve merge of PR 28".]
+
+<!-- Entry-ID: 01M9QBR0P6J2AQKA6ZN198JSEQ -->
