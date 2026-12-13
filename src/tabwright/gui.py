@@ -262,7 +262,7 @@ class MainWindow(QMainWindow):
         left.addWidget(self.report)
         left.setSizes([600, 200])
 
-        self.lib = LibraryTree(self.status, self.selected_nodes, self.open_windows)
+        self.lib = LibraryTree(self.status, self.top_selected_nodes, self.open_windows)
         lib_box = QVBoxLayout()
         lib_box.addWidget(self.lib)
         for text, slot, tip in [
@@ -388,6 +388,19 @@ class MainWindow(QMainWindow):
 
     def selected_nodes(self) -> list[Node]:
         return [it.data(0, NODE) for it in self.tree.selectedItems()]
+
+    def top_selected_nodes(self) -> list[Node]:
+        """The selection without nodes whose ancestor is selected too, so a group dragged with one
+        of its own tabs is copied once."""
+        chosen = set(map(id, self.tree.selectedItems()))
+
+        def covered(it):
+            while (it := it.parent()) is not None:
+                if id(it) in chosen:
+                    return True
+            return False
+
+        return [it.data(0, NODE) for it in self.tree.selectedItems() if not covered(it)]
 
     # ------------------------------------------------------------ source / sink
     def load_live(self):

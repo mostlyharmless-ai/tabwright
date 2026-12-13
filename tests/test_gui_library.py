@@ -229,3 +229,45 @@ def test_a_whole_set_drags_out_into_the_main_tree(win):
     moving = [(it.data(0, NODE), it.data(0, SET)) for it in w.lib.top_selected() if it.parent()]
     w.lib.move_within(moving, rows(w)["one-tab"].data(0, NODE), "one-tab", 0)  # a set row is not moved
     assert (library.library_dir() / "one-tab.json").read_text() == before
+
+
+def test_undo_never_overwrites_a_change_made_outside_the_gui(win, monkeypatch):
+    w = win
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("mine", True))
+    w.set_session(_named(), "test")
+    w.lib.copy_in([w.session.windows[1].items[0]], None, None, 0)  # the GUI creates "mine"
+    library.save("mine", _named().windows[0], force=True)  # then the CLI rewrites it
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    w.lib.undo()
+    assert library.exists("mine") and isinstance(disk("mine"), model.Window)  # kept
+    assert "changed outside the GUI" in shown[-1]
+
+
+def test_identical_tabs_move_by_identity(win):
+    w = win
+    twin = model.Window(
+        items=[model.Tab("https://same/"), model.Tab("https://same/"), model.Tab("https://other/")]
+    )
+    library.save("twins", twin)
+    library.save("work", _named().windows[0].items[1])
+    w.lib.refresh(force=True)
+    row = rows(w)["twins"]
+    second, first = row.child(1), row.child(0)
+    moving = [(second.data(0, NODE), "twins"), (first.data(0, NODE), "twins")]  # selected in reverse
+    target, tset, index = w.lib.target_at(rows(w)["work"], ON)
+    w.lib.move_within(moving, target, tset, index)
+    assert [t.url for t in disk("twins").items] == ["https://other/"]
+    assert [t.url for t in disk("work").tabs][-2:] == ["https://same/", "https://same/"]
+
+
+def test_main_tree_selection_of_a_group_and_its_tab_copies_once(win, monkeypatch):
+    w = win
+    w.set_session(_named(), "test")
+    for it in w.iter_items():
+        if it.data(0, NODE) is w.session.windows[1].items[0] or it.text(0) == "B":
+            it.setSelected(True)
+    assert len(w.selected_nodes()) == 2 and len(w.top_selected_nodes()) == 1
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("docs", True))
+    w.lib.copy_in(w.top_selected_nodes(), None, None, 0)
+    assert [t.title for t in disk("docs").tabs] == ["B", "x"]  # the group, its tab not doubled

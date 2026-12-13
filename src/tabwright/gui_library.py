@@ -85,8 +85,9 @@ def windows_of(node: Node) -> list[Window]:
 
 
 def remove(root: Node, node: Node) -> None:
+    """Remove ``node`` by identity: two identical tabs are equal, and list.remove would take the first."""
     c = container_in(root, node)
-    c.remove(next(k for k in c if k is node))
+    del c[next(i for i, k in enumerate(c) if k is node)]
 
 
 class NewSetDialog(QDialog):
@@ -146,7 +147,8 @@ class LibraryTree(QTreeWidget):
         self.opener = opener  # opens a list of windows in the running browser
         self.sets: dict[str, Node | None] = {}
         self.sig = None
-        self.undo_stack: list[list[tuple[Path, str | None]]] = []
+        # one step per edit: (file, its text before, its text as the edit left it); None = no file
+        self.undo_stack: list[list[tuple[Path, str | None, str | None]]] = []
         self.building = False
         self.setHeaderLabels(["Library", ""])
         self.setColumnWidth(0, 260)
@@ -274,18 +276,26 @@ class LibraryTree(QTreeWidget):
             library.save(n, self.sets[n], force=True)
         for n in deleted:
             library.delete(n)
-        self.undo_stack.append(step)
+        self.record(step)
         self.refresh(force=True)
+
+    def record(self, step: list[tuple[Path, str | None]]):
+        self.undo_stack.append([(p, before, _text(p)) for p, before in step])
 
     def undo(self):
         if not self.undo_stack:
             self.status("nothing to undo in the library")
             return
-        for path, text in self.undo_stack.pop():
-            if text is None:
+        step = self.undo_stack.pop()
+        changed = [p.stem for p, _, after in step if _text(p) != after]
+        if changed:  # the CLI, an agent or a hand edited it since: restoring would lose that work
+            self.status(f"not undone: {', '.join(changed)} changed outside the GUI since that edit")
+            return
+        for path, before, _ in step:
+            if before is None:
                 path.unlink(missing_ok=True)
             else:
-                path.write_text(text)
+                path.write_text(before)
         self.refresh(force=True)
         self.status("undid the last library edit")
 
@@ -393,8 +403,9 @@ class LibraryTree(QTreeWidget):
                 self.refresh(force=True)
                 return
             old = library.library_dir() / f"{name}.json"
-            self.undo_stack.append([(old, old.read_text()), (library.library_dir() / f"{text}.json", None)])
+            step = [(old, old.read_text()), (library.library_dir() / f"{text}.json", None)]
             library.rename(name, text)
+            self.record(step)
             self.refresh(force=True)
         elif isinstance(item.data(0, NODE), Group):
             item.data(0, NODE).title = text
@@ -462,6 +473,13 @@ class LibraryTree(QTreeWidget):
             self.status("a new set needs a name and at least one URL")
             return
         self.new_set(name, node)
+
+
+def _text(p: Path) -> str | None:
+    try:
+        return p.read_text()
+    except FileNotFoundError:
+        return None
 
 
 def _load(name: str) -> Node | None:
