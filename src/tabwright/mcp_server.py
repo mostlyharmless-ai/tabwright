@@ -47,6 +47,15 @@ _SINKED = {"drop", "compose", "move", "color", "push"}  # read-only while no wri
 _BLOCKING = {"gui", "mcp"}  # would take over the server's process
 
 
+def _parse(args: list[str]):
+    """The CLI's own reading of ``args``, or None when it is a usage error."""
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            return cli.build_parser().parse_args(args)
+        except SystemExit:
+            return None
+
+
 def _why_not_read(a) -> str | None:
     """Why ``run`` refuses the parsed command, or None when it only reads."""
     if a.cmd in _BLOCKING:
@@ -101,12 +110,8 @@ def run(args: list[str]) -> Result:
     (stop, start), changes the library (save, rename, delete) or an extension, reaches the
     network (check-urls), or would block the server (gui, mcp). Use `apply` for those.
     """
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        try:
-            why = _why_not_read(cli.build_parser().parse_args(args))
-        except SystemExit:  # usage error: let the CLI report it as it always does
-            why = None
+    a = _parse(args)
+    why = _why_not_read(a) if a else None  # a usage error is reported by the CLI as it always is
     if why:
         return {"code": 1, "stdout": "", "stderr": f"run is read-only: {why}. Use the `apply` tool.\n"}
     return _cli(args)
@@ -117,8 +122,9 @@ def apply(args: list[str]) -> Result:
     """Run a tabwright command that changes something: a write to the running browser or a
     profile, stop/start, a library change, an extension toggle, or check-urls (which requests
     every URL in scope). Dry-run first and act only on the human's word. Returns code, stdout, stderr."""
-    if args and args[0] in _BLOCKING:
-        return {"code": 1, "stdout": "", "stderr": f"`{args[0]}` would block this server\n"}
+    a = _parse(args)  # the parsed command, not the first word: `-- gui` is still `gui`
+    if a and a.cmd in _BLOCKING:
+        return {"code": 1, "stdout": "", "stderr": f"`{a.cmd}` would block this server\n"}
     return _cli(args)
 
 

@@ -96,8 +96,9 @@ async def test_run_is_read_only_and_apply_does_the_rest(tmp_path, monkeypatch):
         assert (await call("apply", ["drop", *f, "w0", "--out", str(out)]))["code"] == 0 and out.exists()
         assert (await call("apply", ["delete", "keep"]))["code"] == 0
         assert "keep" not in (await call("run", ["library"]))["stdout"]
-        for blocked in (["gui"], ["mcp"]):
+        for blocked in (["gui"], ["mcp"], ["--", "gui"], ["--", "mcp"]):
             assert (await call("apply", blocked))["code"] == 1
+            assert (await call("run", blocked))["code"] == 1
 
 
 def test_snapshot_prefers_live_and_says_its_source(tmp_path, monkeypatch):
