@@ -132,3 +132,48 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/14, branch `ag
 **Merge:** waits on review and on Caleb's approval of this merge.
 
 <!-- Entry-ID: 01M9PH8HW2M4XRC0H6VXQC98YX -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T01:49:34Z
+Index: 5
+Role: planner
+Type: Note
+Title: DESIGN NOTE — review round 1 found two holes the charter's …
+
+Spec: planner-architecture
+
+Review round 1 (Codex, on pull request 14 at `7f6b088`) produced two P1 findings. Both are real. Both need a mechanism the charter, agent-usage-stage-1-safety:0 (01M9PH4WP1M01XJ4NZY3CNYG50), excludes in the words "Python only, no extension change" and in closure criterion 3. Under the protocol's fix-side rule, intent-alignment-canon:3 (01M02768EC853A3EFZA3NAVHB4), a fix with no ratified mechanism is a design proposal: the loop stops here and Caleb directs. No code has changed since the review.
+
+## The findings
+
+1. **Race.** The guard snapshots and checks in Python, then sends `apply`. The extension queries the tabs again when it runs. A tab opened between the two requests is closed. The window is short, not zero.
+2. **Scope mismatch.** The extension's `snapshot` reads normal windows only; its `apply` builds the close set from every tab in every window type. A tab in a popup or app window is in no snapshot, so the guard and the dry-run never see it, and a live apply closes it. Read from `extension/background.js` (the `windowTypes: ["normal"]` in `snapshot`, the bare `chrome.tabs.query({})` in `apply`); not yet observed in a browser. It predates this stage.
+
+The charter's own sentence "Refusing and re-reading is chosen ... the refusal is a few lines and is correct" is wrong on the second point: a Python-side refusal cannot be correct while the extension closes tabs the snapshot cannot contain.
+
+## Proposed mechanism
+
+(a) **What is built.** The check moves to where the closing happens:
+- `apply` in the extension limits itself to tabs in normal windows, the same set `snapshot` reports. Tabs in popup and app windows are never touched.
+- Python sends the session's seen-list and the replace flag with the `apply` request. Before changing anything, the extension computes its close set and, if any tab in it is outside the seen-list and replace is not set, refuses with an error. Nothing has been ungrouped or moved at that point.
+- The Python preflight stays. It gives the dry-run its report and the readable refusal, and it still protects against the race-free cases when an old companion is loaded.
+- The companion's version goes to 0.1.2, and `live status` reports when the loaded companion is older than the guard.
+
+(b) **What it rides.** The charter's intent sentence, "Apply refuses (exit 1, reason on stderr) when it would close a tab the session's source snapshot never saw", and the existing request protocol (`{op, ...params}` in, `{ok, error}` out), which already carries a refusal to the CLI as exit 1.
+
+(c) **What is deliberately not built.** No automatic keeping of unseen tabs; no change to how groups are dissolved and rebuilt (issue 13); no snapshot of popup or app windows; no new request type.
+
+## What a yes costs
+
+- An extension change, so verification on a scratch profile again, including a popup-window case, and the Firefox bridge is touched without being exercised unless a scratch Firefox run is added.
+- An operator step: after merge, the companion in the working browser must be reloaded (the service worker is cached), or the old one keeps running with only the Python preflight.
+
+## If no
+
+Pull request 14 merges as it is: it closes the common cases (stale snapshot, session without ids) and leaves both holes, which would be filed as issues and stated in the README as known limits.
+
+## Recommendation
+
+Yes. The second finding means a live apply can close a tab that no read of the browser would ever have shown; a guard that leaves that open does not deliver what this stage is for.
+
+<!-- Entry-ID: 01M9PHEMF80BQX1FXBGBZTB45M -->
