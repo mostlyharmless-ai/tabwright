@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- JSON documents carry `"schema_version": 1` on their top-level object, and `tabwright
+  schema` reports it. Files without it still load; a newer version is refused.
+
 - Tabs inside a group now carry `"kind": "tab"` in the JSON, as the schema always required,
   so a tab can be moved out of a group by editing the JSON. Files without it still load. A
   session file that fails to load is reported as "not a valid session" instead of "no such
