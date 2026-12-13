@@ -118,8 +118,11 @@ Reports print as JSON with `--json`; transforms print their report to stderr and
 the resulting session through the chosen sink. Adding a tool is one decorated
 function in `tools.py`; the CLI, scope checks and help text follow from the registry.
 
-Library: `save NAME [PATH]`, `library`, `show NAME`, `rename OLD NEW`, `delete NAME`,
-`compose NAME... [--separate]`.
+Library: `save NAME [PATH] [--force]`, `library`, `show NAME`, `rename OLD NEW`, `delete NAME`,
+`compose NAME... [--separate]`. A named set is a template: saving and loading drop the
+running browser's ids, so applying a set opens copies of its tabs and never moves the
+open ones. Saving over an existing name needs `--force`. Sets are plain JSON files in
+`$XDG_DATA_HOME/tabwright/library`; the GUI's library pane follows that folder.
 
 ## GUI
 
@@ -133,7 +136,8 @@ Right-click shows the tools that apply to the selected node kind, plus rename,
 group, ungroup, drop and new window. The top row selects browser and profile, shows
 whether it is running, and offers stop, forced stop, start, and apply (enabled only
 while the browser is stopped). The library pane saves the selection as a named set
-and loads sets into the selection. Reports appear in the pane below the tree.
+(asking before it replaces one) and loads sets into the selection; it re-reads the library
+folder whenever it changes, and Refresh re-reads it on demand. Reports appear in the pane below the tree.
 
 ## Live: the companion extension
 

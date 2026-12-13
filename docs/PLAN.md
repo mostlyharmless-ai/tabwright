@@ -136,6 +136,13 @@ of tabs whose URL exists nowhere else).
    the version. Raise it for any shape change an existing reader could misread, with a note
    here; an optional key does not need it. Messages to the companion carry no version.
 
+11. **Library hygiene** (2026-12-12, library stage A): `library.template` drops the live
+   snapshot's keys (`tabId`, `groupId`, `windowId`, `focused`, `seen`, `live`, `reconcile`)
+   on save and on load; session-file ids (`session_id`, `token`, Firefox `id`) stay, since
+   offline writes use them. `save` refuses an existing name without `--force`; the GUI
+   asks. The GUI's 2-second poll re-reads the library when `library.signature()` (names and
+   mtimes) changes, keeping the selection.
+
 ## Open verifications
 
 Whether Brave inherited Chrome 136's restriction of remote debugging on the default

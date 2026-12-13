@@ -257,7 +257,8 @@ class MainWindow(QMainWindow):
 
         self.lib = QListWidget()
         self.lib.setToolTip(
-            "Named sets saved as plain JSON under $XDG_DATA_HOME/tabwright/library.\n"
+            "Named sets saved as plain JSON under $XDG_DATA_HOME/tabwright/library, as templates:\n"
+            "no browser ids are kept, so loading and applying a set opens copies.\n"
             "A set is a whole session, a window, a group or a single tab; compose new sessions from them."
         )
         lib_box = QVBoxLayout()
@@ -278,6 +279,11 @@ class MainWindow(QMainWindow):
                 ),
             ),
             ("Rename", self.lib_rename, "Rename the highlighted library set."),
+            (
+                "Refresh",
+                self.refresh_lib,
+                "Re-read the library folder (it is also re-read whenever it changes).",
+            ),
             ("Delete", self.lib_delete, "Delete the highlighted library set from disk."),
         ]:
             b = QPushButton(text)
@@ -302,8 +308,7 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(2000)
-        self.poll()
-        self.refresh_lib()
+        self.poll()  # also fills the library pane
 
     # ------------------------------------------------------------ state
     def status(self, msg: str):
@@ -315,6 +320,8 @@ class MainWindow(QMainWindow):
         )
 
     def poll(self):
+        if library.signature() != getattr(self, "lib_sig", None):  # written by the CLI, an agent, or by hand
+            self.refresh_lib()
         pids = adapters.get(self.browser.currentText()).pids(self.browser.currentText(), self.data_dir)
         bridge = " + bridge" if live.socket_path(self.browser.currentText(), self.data_dir).exists() else ""
         self.running.setText(f"● running ({len(pids)}){bridge}" if pids else "○ stopped")
@@ -610,9 +617,14 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ library
     def refresh_lib(self):
+        keep = self.lib_selected()
+        sig, entries = library.signature(), library.names()  # read fully before touching the pane
+        self.lib_sig = sig
         self.lib.clear()
-        for name, kind in library.names():
+        for name, kind in entries:
             self.lib.addItem(f"{name}  ({kind})")
+            if name == keep:
+                self.lib.setCurrentRow(self.lib.count() - 1)
 
     def lib_selected(self) -> str | None:
         it = self.lib.currentItem()
@@ -623,7 +635,12 @@ class MainWindow(QMainWindow):
         node = nodes[0] if len(nodes) == 1 else self.session
         name, ok = QInputDialog.getText(self, "Save as", f"Name for this {model.KINDS[type(node)]}")
         if ok and name:
-            library.save(name, node)
+            if library.exists(name) and (
+                QMessageBox.question(self, "Replace", f"A saved set named {name!r} exists. Replace it?")
+                != QMessageBox.StandardButton.Yes
+            ):
+                return
+            library.save(name, node, force=True)
             self.refresh_lib()
             self.status(f"saved {name}")
 
