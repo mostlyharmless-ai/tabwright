@@ -3,6 +3,8 @@ import os
 import struct
 import threading
 
+import pytest
+
 from tabwright import cli, live, model, native_host
 from tests.test_snss import sample
 
@@ -196,3 +198,17 @@ def test_guard_refuses_unseen_closes_and_dry_run_says_so(tmp_path, monkeypatch, 
 
 def test_version(capsys):
     assert _run(["--version"]) == "0" and capsys.readouterr().out.startswith("tabwright 0.")
+
+
+def test_mcp_push_forwards_replace(tmp_path, monkeypatch):
+    mcp_server = pytest.importorskip("tabwright.mcp_server")
+    applied = []
+    bridge(
+        tmp_path,
+        monkeypatch,
+        {"snapshot": lambda m: _live(1), "apply": lambda m: applied.append(m["replace"]) or m["session"]},
+    )
+    doc = model.to_dict(sample())  # never read live: no seen-list
+    r = mcp_server.push(doc, live=True)
+    assert r["code"] == 1 and "refused" in r["stderr"] and not applied
+    assert mcp_server.push(doc, live=True, replace=True)["code"] == 0 and applied == [True]

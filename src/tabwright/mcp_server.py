@@ -81,8 +81,15 @@ def push(
     live: bool = False,
     data_dir: str = "",
     dry_run: bool = False,
+    replace: bool = False,
 ) -> Result:
-    """Write a model-JSON session: into the running browser (live=True) or the stopped browser's profile."""
+    """Write a model-JSON session: into the running browser (live=True) or the stopped browser's profile.
+
+    A live push is refused (code 1) if it would close a tab the session never saw: one opened
+    since the live snapshot, or any open tab when the session was not read live. dry_run with
+    live lists what would close and open. replace=True closes those tabs too: only on the
+    human's word.
+    """
     model.from_dict(session)  # validate shape before touching anything
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         f.write(json.dumps(session))
@@ -92,6 +99,8 @@ def push(
             argv += ["--data-dir", data_dir]
         if dry_run:
             argv.append("--dry-run")
+        if replace:
+            argv.append("--replace")
         return _cli(argv)
     finally:
         Path(f.name).unlink(missing_ok=True)
