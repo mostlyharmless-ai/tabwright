@@ -38,3 +38,33 @@ Everything merged since 0.1.1: pull requests 14, 15, 16, 18, 19, 20, 26, 27, 28 
 The package is on PyPI as 0.2.0, its page's links resolve, the GitHub release exists, and the repository's topics are set.
 
 <!-- Entry-ID: 01M9QD771RNQ93895JQCZ8WEDW -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T10:01:29Z
+Index: 1
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #31: release 0.2.0 prepared; merge candida…
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/31, branch `release-0.2.0`, head `3c3ba88`.
+
+**Implements** release-0-2-0:0 (01M9QD771RNQ93895JQCZ8WEDW):
+1. **Version 0.2.0** in all four places; a grouped, dated changelog section.
+2. **PyPI links absolute.** The built long description has no relative links (checked).
+3. **Docs up to date.** Opening, Common tasks, Why, live `open`, library lock, model `schema_version`. A new screenshot rendered from synthetic data (`docs/img/screenshot.py`). CONTRIBUTING gains the new modules and a Releasing section. The `agent` extra is now `mcp>=2.0`, verified against mcp 1.27, 2.0 and 2.1.
+4. **Discoverability.**
+   - Package description, keywords, classifiers, and Documentation and Repository URLs.
+   - `llms.txt`.
+   - The GitHub repository's description, PyPI homepage and 19 topics, set and read back.
+
+**Verification:** 90 tests; ruff clean; `uv build` and `twine check` pass on the wheel and the sdist; the wheel ships the companion.
+
+**Review:** one Codex round, no findings.
+
+**Deviations:** none.
+
+**Next, on Caleb's approval of the merge:** merge; publish the GitHub release `v0.2.0` with the changelog section as notes, which runs the PyPI publish workflow; then check the PyPI page and its links.
+
+<!-- Entry-ID: 01M9QDKBK344NQWXCZTZAQ4QY8 -->
