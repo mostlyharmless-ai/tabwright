@@ -412,3 +412,32 @@ def test_a_move_that_fails_halfway_is_put_back(win, monkeypatch):
     assert len(calls) == 2 and "not changed" in shown[-1]
     assert {n: (library.library_dir() / f"{n}.json").read_bytes() for n in ("work", "docs")} == before
     assert not w.lib.undo_stack  # nothing recorded for an edit that did not happen
+
+
+def test_an_undo_that_fails_halfway_is_put_back_and_kept(win, monkeypatch):
+    w = win
+    library.save("work", _named().windows[0].items[1])
+    library.save("docs", _named().windows[1])
+    w.lib.refresh(force=True)
+    ci = find(w, "work", "CI")
+    target, tset, index = w.lib.target_at(rows(w)["docs"], ON)
+    w.lib.move_within([(ci.data(0, NODE), "work")], target, tset, index)
+    after = {n: (library.library_dir() / f"{n}.json").read_bytes() for n in ("work", "docs")}
+    real, calls = type(library.library_dir()).write_bytes, []
+
+    def flaky(self, data):
+        calls.append(self.name)
+        if len(calls) == 2:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, data)
+
+    monkeypatch.setattr(type(library.library_dir()), "write_bytes", flaky)
+    shown = []
+    monkeypatch.setattr(w.lib, "status", shown.append)
+    w.lib.undo()
+    assert "not undone" in shown[-1]
+    monkeypatch.setattr(type(library.library_dir()), "write_bytes", real)
+    assert {n: (library.library_dir() / f"{n}.json").read_bytes() for n in ("work", "docs")} == after
+    assert len(w.lib.undo_stack) == 1  # kept: it can be tried again
+    w.lib.undo()
+    assert [t.title for t in disk("work").tabs] == ["repo", "CI"]

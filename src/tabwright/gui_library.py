@@ -360,16 +360,18 @@ class LibraryTree(QTreeWidget):
         if not self.undo_stack:
             self.status("nothing to undo in the library")
             return
-        step = self.undo_stack.pop()
-        changed = [p.stem for p, _, after in step if _bytes(p) != after]
-        if changed:  # the CLI, an agent or a hand edited it since: restoring would lose that work
-            self.status(f"not undone: {', '.join(changed)} changed outside the GUI since that edit")
+        step = self.undo_stack[-1]
+        try:
+            changed = [p.stem for p, _, after in step if _bytes(p) != after]
+            if changed:  # the CLI, an agent or a hand edited it since: restoring would lose that work
+                self.status(f"not undone: {', '.join(changed)} changed outside the GUI since that edit")
+                return
+            _put([(p, before) for p, before, _ in step])  # all files, or none
+        except OSError as e:
+            self.status(f"not undone: {Path(e.filename or '').name}: {e.strerror}; try again later")
+            self.refresh(force=True)
             return
-        for path, before, _ in step:
-            if before is None:
-                path.unlink(missing_ok=True)
-            else:
-                path.write_bytes(before)
+        self.undo_stack.pop()
         self.refresh(force=True)
         self.status("undid the last library edit")
 
@@ -485,8 +487,13 @@ class LibraryTree(QTreeWidget):
                 self.refresh(force=True)
                 return
             old = self.path(name)
-            step = [(old, _bytes(old)), (self.path(text), None)]
-            library.rename(name, text)
+            try:
+                step = [(old, _bytes(old)), (self.path(text), None)]
+                library.rename(name, text)
+            except (OSError, SystemExit) as e:  # one rename: it happened or it did not
+                self.status(f"not renamed: {getattr(e, 'strerror', None) or e}")
+                self.refresh(force=True)
+                return
             self.record(step)
             self.refresh(force=True)
         elif isinstance(item.data(0, NODE), Group):
@@ -562,6 +569,26 @@ class LibraryTree(QTreeWidget):
             self.status("a new set needs a name and at least one URL")
             return
         self.new_set(name, node)
+
+
+def _put(files: list[tuple[Path, bytes | None]]) -> None:
+    """Give each file the given bytes (None removes it), all or none: if one fails, the files
+    already changed are put back as they were, and the error is raised."""
+    was = [(p, _bytes(p)) for p, _ in files]
+    try:
+        for p, data in files:
+            if data is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_bytes(data)
+    except OSError:
+        for p, data in was:
+            with contextlib.suppress(OSError):
+                if data is None:
+                    p.unlink(missing_ok=True)
+                else:
+                    p.write_bytes(data)
+        raise
 
 
 def _bytes(p: Path) -> bytes | None:
