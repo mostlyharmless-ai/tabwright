@@ -91,7 +91,7 @@ def find_tabs(node: Node, text: str = "", session: Session | None = None, **_) -
     if not isinstance(whole, Session):
         raise SystemExit("find: paths need the session the scope belongs to")
     inside = {id(t) for t in tabs_of(node)}
-    needle, matches, group = text.casefold(), [], None
+    needle, matches, group = (text or "").casefold(), [], None  # the GUI passes None for an empty field
     for path, n in model.walk(whole):
         if isinstance(n, Group):
             group = n

@@ -151,6 +151,10 @@ def _within(scope: Node) -> set[int]:
     return {id(t) for t in scope.tabs} if isinstance(scope, Group) else set()
 
 
+class NoMatch(SystemExit):
+    """A selector matched nothing (as opposed to several nodes)."""
+
+
 def _one(session: Session, scope: Node, kind: type, match, what: str) -> Node:
     """The single node of ``kind`` inside ``scope`` that matches; anything else is refused with
     the candidates listed, so the caller can pick one by path. Never the first match."""
@@ -159,7 +163,7 @@ def _one(session: Session, scope: Node, kind: type, match, what: str) -> Node:
     if len(hits) == 1:
         return hits[0][1]
     if not hits:
-        raise SystemExit(f"{what}: no match")
+        raise NoMatch(f"{what}: no match")
     shown = "\n".join("  " + describe(p, n) for p, n in hits[:20])
     more = f"\n  ... and {len(hits) - 20} more" if len(hits) > 20 else ""
     raise SystemExit(f"{what}: {len(hits)} matches; name one by its path:\n{shown}{more}")
@@ -190,8 +194,9 @@ def find(session: Session, path: str) -> Node:
 
         try:
             scope = _one(session, scope, Group, titled(title), f"group:{title}")
-        except SystemExit:
-            # `group:TITLE/t2`: a tab index after the title, unless a title really ends that way
+        except NoMatch:
+            # `group:TITLE/t2`: a tab index after the title, only when no title is spelled that way.
+            # Several groups with the full title stay a refusal.
             if not (ix := re.fullmatch(r"(.*)/t(\d+)", title)) or text is not None:
                 raise
             scope, rest = _one(session, scope, Group, titled(ix[1]), f"group:{ix[1]}"), int(ix[2])

@@ -89,6 +89,11 @@ def test_selectors_resolve_one_node_or_refuse_with_candidates():
     with pytest.raises(SystemExit) as e:
         model.find(s, "group:docs")
     assert "w0/g2 [docs]" in str(e.value) and "w1/g0 [Docs]" in str(e.value)
+    # a title that really ends in /t1 wins over the index reading, and its ambiguity is a refusal
+    s.windows[1].items += [model.Group("work/t1"), model.Group("work/t1")]
+    with pytest.raises(SystemExit) as e:
+        model.find(s, "group:work/t1")
+    assert "2 matches" in str(e.value)
     for bad in ["", "w9", "group:work/t7"]:
         with pytest.raises(KeyError):
             model.find(s, bad)
@@ -133,5 +138,8 @@ def test_find_reports_every_match_with_its_place(tmp_path, capsys):
     }
     code, out, _ = _cli(tmp_path, capsys, "find", "example", "w1")  # scoped to a window
     assert [line.split()[0] for line in out.splitlines()] == ["w1/g0/t0", "w1/g0/t1"]
+    from tabwright import tools
+
+    assert tools.find_tabs(_named(), text=None)["count"] == 7  # an empty GUI field: every tab
     code, out, _ = _cli(tmp_path, capsys, "find", "nowhere")
     assert code == "0" and out == ""
