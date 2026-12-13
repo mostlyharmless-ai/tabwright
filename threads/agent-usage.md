@@ -466,3 +466,25 @@ Spec: planner-architecture
 **Plan state:** issues 3 to 13 closed across pull requests 14, 15, 16 and 18. One issue remains open, 17 (group tabs lack `"kind"` in the JSON). It was found during stage 5 and is outside every ratified stage.
 
 <!-- Entry-ID: 01M9PXVPY86AWXQP1D05NQQRKS -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T05:30:28Z
+Index: 15
+Role: scribe
+Type: Note
+Title: Stage 5 closed: all five stages of the agent-use plan are d…
+
+Spec: planner-architecture
+
+Stage 5 is closed: agent-usage-stage-5-reconcile:7 (01M9PY2JHAMTJBE69A263A3J5W). The working browser runs companion 0.1.3.
+
+**The plan, as delivered:**
+1. Safety: close guard (Python and companion), truthful live dry-run, `--version`, issue template. Pull request 14.
+2. Narrow reads and names: `find`, `list PATH`, `group:` and `tab:` selectors, paths on every listing line. Pull request 15.
+3. MCP separation: read-only `run`, destructive `push` and `apply`, live `snapshot`, instructions. Pull request 16.
+4. Reconcile churn: verified on scratch profiles; no code.
+5. Group-preserving reconcile. Pull request 18.
+
+Issues 3 to 13 are closed. Open: issue 17, outside the plan. Not done by design: registering the MCP server in any client, and the guidance text proposed in agent-usage:0 (01M9PEGJRNWVQW18V9DRZ2D9EC); both are Caleb's. That proposal's line "`--dry-run` first, show the diff" now describes real behaviour.
+
+<!-- Entry-ID: 01M9PY33P2EJ6A3AGCJ89N8DZY -->
