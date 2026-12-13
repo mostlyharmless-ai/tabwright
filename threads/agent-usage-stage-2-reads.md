@@ -103,3 +103,30 @@ Charter: agent-usage-stage-2-reads:0 (01M9PKMSV0A9EXMQQKYW4EMQTJ). Recorded as t
 5. **`find` with no match exits 0 with empty output.** The charter does not say. A report that found nothing is not a refusal; the JSON form carries `count: 0`.
 
 <!-- Entry-ID: 01M9PKXC7R22V08J5G2NYTMWWW -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T02:33:14Z
+Index: 4
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #15: find, list PATH, tab paths, selectors
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/15, branch `agent-reads`, commit `8d2ba17`, against `main` at `8ef2fa7`.
+
+**Implements:** the whole of the text quoted in agent-usage-stage-2-reads:0 (01M9PKMSV0A9EXMQQKYW4EMQTJ), "CHARTER — stage 2", ratified by agent-usage:6 (01M9PH430VS6CWQF7RSJ0HC0HG).
+
+**Items covered, by charter sentence:**
+- "A `find TEXT` report command ... every matching tab with its path, window, and group title, as text or `--json` ... in the tool registry beside `find-duplicates`": `tools.find_tabs`, registered as `find`. Issue 8.
+- "`list [PATH]`" and "`list PATH --json` prints the node at the path ... The session-level output of `list --json` is unchanged": `cli.cmd_list`; the unchanged output is asserted byte-for-byte in `tests/test_cli.py`. Issue 7.
+- "tab paths printed in the tree": `cli.tree`, built on the new `model.walk`. Issue 7.
+- "`group:TITLE` is a case-insensitive exact match; `tab:TEXT` is a substring match on URL or title; a window prefix narrows the search. Zero or several matches exit 1 and list the matching paths and titles. Never first-match": `model.find` and `model._one`. Issue 9.
+- "Selectors work in every command that takes a path, because they resolve in `model.find`; `export group:TITLE --format urls` follows": tested with `export`.
+- "unit tests; no browser involved": three tests added, 45 pass. Beyond the charter's ask, the commands were also run read-only against the working browser; results are in the pull request body.
+
+**Deviations:** agent-usage-stage-2-reads:3 (01M9PKXC7R22V08J5G2NYTMWWW), "DEVIATIONS — five additions beyond the charter text". No narrowing.
+
+**Merge:** waits on review and on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9PKYK9BFVYKH1P8BCS8AJVE -->
