@@ -34,3 +34,32 @@ Caleb, 2026-12-12: "add a version field to the schema". This answers the questio
 3. Merged on Caleb's approval of that merge, then a Closure entry here.
 
 <!-- Entry-ID: 01M9Q0KP4J43XHJ3WBKH9S90AD -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T06:26:08Z
+Index: 1
+Role: implementer
+Type: Note
+Title: CONFORMANCE — PR #20: schema_version on every JSON document…
+
+Spec: implementer-code
+
+Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/20, branch `schema-version`, commit `ada5535`, against `main` at `dcc4193`.
+
+**Implements** the mechanism of agent-usage-schema-version:0 (01M9Q0KP4J43XHJ3WBKH9S90AD):
+- Field and value: `model.SCHEMA_VERSION = 1`, written by `model.dumps` on the top-level object.
+- Reading: `model.from_dict` pops the field; it accepts its absence and refuses a higher value.
+- Schema: `tabwright schema` reports the version; the JSON Schema lists `schema_version` as an optional property; a note in the contract says a newer document is refused.
+- Not changed, as chartered: messages to the companion; text output.
+
+**Closure criteria:** 1 met (one new test covering all four sentences; 50 pass; CI green on 3.12 and 3.13). 2 met (`CONTRIBUTING.md` "Compatibility promises" and `docs/PLAN.md` item 10). 3 waits on Caleb.
+
+**Also checked:** the three named sets on the workstation load unchanged; a read-only live listing carries the field.
+
+**Deviations:** none.
+
+**Review:** one Codex round, no findings.
+
+**Merge:** waits on Caleb's approval of this merge.
+
+<!-- Entry-ID: 01M9Q191Y3QZ5MC14GM50DRFHN -->
