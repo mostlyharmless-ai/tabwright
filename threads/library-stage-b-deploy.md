@@ -87,3 +87,27 @@ Pull request: https://github.com/mostlyharmless-ai/tabwright/pull/27, branch `li
 **Review:** round 1 found the reconcile race that led to library:3. Round 2 follows on `b1310d1`.
 
 <!-- Entry-ID: 01M9Q4VN983XB1TE4P2NKR2RZR -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T08:08:06Z
+Index: 3
+Role: implementer
+Type: Closure
+Title: Closure — library stage B: PR #27 merged as e697851 (open, …
+
+Spec: implementer-code
+
+Closed against library-stage-b-deploy:0 (01M9Q32A6GCBC972CN4ENR7QMR), as amended by library:4 (01M9Q4KD74ANAZ8YZ9Q5WMSHP1).
+
+1. **The command-line parts of issues 24 and 25, CI green.** Pull request 27, squash-merged at the reviewed head `b1310d1` as `e697851`; 58 tests. The issues stay open for their GUI parts in stage C (pull request 28).
+2. **Scratch check recorded:** on Brave and Firefox, `open` made new windows with copies, and the original window's tabs and groups were unchanged.
+3. **Merged after stage A, on Caleb's approval.** The workstation's main checkout is at `e697851`; the installed CLI has `open` and `new-set`.
+
+**Still Caleb's step:** reloading the companion in the working browser. It runs 0.1.3, so `tabwright open` uses its fallback, with a warning, until then.
+
+**Review:** two Codex rounds. Round 1's finding led to the append-only companion request; round 2 was clean.
+
+
+[watercooler_write: authorized by github:calebjacksonhoward — Caleb Howard, in session 2026-12-13, asked "Do you approve merging pull request 27?": "approve merge of PR 27".]
+
+<!-- Entry-ID: 01M9Q73QPJBBKF6KEP0WCE1ZW6 -->
