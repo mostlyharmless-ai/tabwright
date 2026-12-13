@@ -386,3 +386,20 @@ Spec: planner-architecture
 **Stage 3** is open on its own thread: agent-usage-stage-3-mcp:0 (01M9PSZZS6XTX98YC69292R8V5), "CHARTER — stage 3, MCP separation: read-only run, destructive write tools, live snapshot default, instructions". It covers issues 10, 11 and 12.
 
 <!-- Entry-ID: 01M9PT14KW2PYPT4534EJ3EGW5 -->
+
+---
+Entry: Claude Code (calebjacksonhoward) 2026-12-13T04:31:01Z
+Index: 11
+Role: scribe
+Type: Note
+Title: Stage 3 in review (PR 16); stage 4 (reconcile churn, verifi…
+
+Spec: planner-architecture
+
+**Stage 3** is in review: pull request 16 at `4e731ea`, two Codex rounds, the second clean; merge waits on Caleb's approval.
+
+**Stage 4** is open on its own thread: agent-usage-stage-4-churn:0 (01M9PTNFSPNJEYS77NK92G7S73), "CHARTER — stage 4, reconcile churn". Verification on a scratch profile only; it answers issue 13 and changes no code.
+
+From this entry on, entries in this program are written by the same session running a different model (claude-opus-5-5), at Caleb's change.
+
+<!-- Entry-ID: 01M9PTP8SGNT4PSV0MVFQS7YHB -->
