@@ -347,6 +347,7 @@ async function openWindows(windows) {
     const firstTab = items[0].kind === "group" ? items[0].tabs[0] : items[0];
     const win = await chrome.windows.create({ url: firstTab.url, focused: false });
     const first = (await chrome.tabs.query({ windowId: win.id }))[0].id; // loaded: a window needs an active tab
+    if (firstTab.pinned) await chrome.tabs.update(first, { pinned: true }); // before the rest: pinning later reorders
     const ids = new Map(); // session tab -> promise of its final id
     ids.set(firstTab, Promise.resolve(first));
     for (const it of items) {
@@ -360,12 +361,11 @@ async function openWindows(windows) {
         report.groups++;
       }
     }
-    if (firstTab.pinned) await chrome.tabs.update(first, { pinned: true });
     const final = new Map(await Promise.all([...ids].map(async ([t, p]) => [t, await p])));
     const active = [...final.keys()].find((t) => t.active);
     if (active && final.get(active) !== first) {
       await chrome.tabs.update(final.get(active), { active: true });
-      await chrome.tabs.discard(first).catch(() => null); // the opening tab, once another is active
+      if (await committed(first, firstTab.url)) await chrome.tabs.discard(first).catch(() => null); // the opening tab, once another is active
     }
     if (w.geometry) {
       const g = w.geometry;
