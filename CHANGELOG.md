@@ -8,6 +8,14 @@
   carries a taken title. Merge, offered when both are groups, keeps the library group's
   tabs, order and colour and appends the tabs it lacks. Ctrl+Z undoes any of them. (#34)
 
+### Companion extension
+- Tabs that `open` and a live apply create now open **unloaded**: each is discarded as soon
+  as its URL commits, and loads when clicked, as with the browser's own session restore. At
+  most 8 load at once. `open` makes each group as soon as its tabs exist, instead of after
+  the whole window. On a scratch Brave, opening 102 tabs went from about 118 renderer
+  processes and 20 GB to 4 renderers and 1.8 GB. An unloaded tab shows its URL until it is
+  visited. **Reload the companion extension** after upgrading. (#36)
+
 ## 0.2.0 (2026-12-13)
 
 Safer live writes, reading and naming by title, a split MCP surface, and a library you can
