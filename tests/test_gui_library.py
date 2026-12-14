@@ -552,6 +552,21 @@ def test_rename_asks_again_while_the_new_name_is_taken(win, monkeypatch):
     assert isinstance(disk("work"), model.Window) and isinstance(disk("work 2"), model.Window)
 
 
+def test_a_set_removed_during_the_clash_check_is_saved_as_new(win, monkeypatch):
+    library.save("work", _named().windows[1])
+    win.set_session(_named(), "test")
+    real_load = library.load
+
+    def load_after_removal(name):
+        (library.library_dir() / f"{name}.json").unlink()  # another process removes it just now
+        return real_load(name)
+
+    monkeypatch.setattr(library, "load", load_after_removal)
+    monkeypatch.setattr(LibraryTree, "ask_clash", lambda *a: pytest.fail("no clash left to ask about"))
+    win.lib.copy_in([win.session.windows[0].items[1]], None, 0)
+    assert [t.title for t in disk("work").tabs] == ["repo", "CI"]
+
+
 def test_cancel_on_a_clash_changes_nothing(win, monkeypatch):
     clash(win, monkeypatch, None, _named().windows[1])
     assert isinstance(disk("work"), model.Window) and not win.lib.undo_stack

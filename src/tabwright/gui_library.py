@@ -381,6 +381,8 @@ class LibraryTree(QTreeWidget):
         while not replace and library.exists(name):
             try:
                 can_merge = isinstance(node, Group) and isinstance(library.load(name), Group)
+            except SystemExit:  # removed since exists(): no clash any more, check the name again
+                continue
             except (
                 OSError,
                 ValueError,
