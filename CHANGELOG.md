@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### GUI
+- Saving a set under a name the library already has asks **Merge**, **Replace** or
+  **Rename** (or Cancel). The question comes at once when a group dropped on the library pane
+  carries a taken title. Merge, offered when both are groups, keeps the library group's
+  tabs, order and colour and appends the tabs it lacks. Ctrl+Z undoes any of them. (#34)
+
 ## 0.2.0 (2026-12-13)
 
 Safer live writes, reading and naming by title, a split MCP surface, and a library you can
