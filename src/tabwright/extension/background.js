@@ -193,6 +193,7 @@ async function apply(session, replace) {
       first.extra = { ...(first.extra || {}), tabId: t0.id };
       liveTabs.set(t0.id, t0);
     }
+    const unloading = [];
     const place = async () => {
       for (let i = 0; i < flat.length; i++) {
         const t = flat[i].tab;
@@ -202,11 +203,22 @@ async function apply(session, replace) {
           if (live.windowId !== winId || live.index !== i) await chrome.tabs.move(id, { windowId: winId, index: i });
           if (!!live.pinned !== !!t.pinned) await chrome.tabs.update(id, { pinned: !!t.pinned });
         } else {
-          const nt = await chrome.tabs.create({ windowId: winId, url: t.url, index: i, pinned: !!t.pinned, active: false });
-          id = nt.id;
+          const made = await createUnloaded({ windowId: winId, url: t.url, index: i, pinned: !!t.pinned });
+          id = made.tab.id;
           t.extra = { ...(t.extra || {}), tabId: id };
-          liveTabs.set(id, nt);
+          liveTabs.set(id, made.tab);
+          unloading.push([t, id, made.id]);
         }
+        keep.add(id);
+      }
+      // a discarded tab has a new id: carry it everywhere the old one is held
+      for (const [t, old, next] of unloading.splice(0)) {
+        const id = await next;
+        if (id === old) continue;
+        t.extra.tabId = id;
+        liveTabs.set(id, liveTabs.get(old));
+        liveTabs.delete(old);
+        keep.delete(old);
         keep.add(id);
       }
     };
@@ -277,32 +289,84 @@ async function apply(session, replace) {
   return report;
 }
 
+// New tabs load at most LOADING at a time, and each is unloaded (discarded) once its URL has
+// committed, as session restore leaves background tabs: discarding sooner leaves the tab blank.
+// It shows its URL until visited. Discarding gives a tab a new id, so callers use the id that
+// the returned promise gives.
+const LOADING = 8;
+let loading = 0;
+const queue = [];
+function release() {
+  loading--;
+  const next = queue.shift();
+  if (next) next();
+}
+function committed(id, url) {
+  return new Promise((resolve) => {
+    const ready = (t) => t && t.url && t.url !== "about:blank" && !t.pendingUrl;
+    const done = (t) => {
+      chrome.tabs.onUpdated.removeListener(on);
+      clearTimeout(timer);
+      resolve(t);
+    };
+    const on = (tid, info, t) => { if (tid === id && ready(t)) done(t); };
+    const timer = setTimeout(() => done(null), 10000); // never committed: left loaded
+    if (!url || url === "about:blank") return done(null);
+    chrome.tabs.onUpdated.addListener(on);
+    chrome.tabs.get(id).then((t) => { if (ready(t)) done(t); }, () => done(null));
+  });
+}
+async function createUnloaded(props) {
+  while (loading >= LOADING) await new Promise((r) => queue.push(r));
+  loading++;
+  let tab;
+  try {
+    tab = await chrome.tabs.create({ ...props, active: false });
+  } catch (e) {
+    release();
+    throw e;
+  }
+  const id = committed(tab.id, props.url)
+    .then(async (t) => {
+      if (!t || t.active) return tab.id;
+      const d = await chrome.tabs.discard(tab.id).catch(() => null); // closed meanwhile: keep the id
+      return d ? d.id : tab.id;
+    })
+    .finally(release);
+  return { tab, id };
+}
+
 // Append windows: each is created with its tabs, groups and size. Nothing that exists is read,
-// moved or closed, so a concurrent edit elsewhere in the browser cannot be undone.
+// moved or closed, so a concurrent edit elsewhere in the browser cannot be undone. Tabs open
+// unloaded, and each group is made as soon as its tabs exist.
 async function openWindows(windows) {
   const report = { windows: [], tabs: 0, groups: 0 };
   for (const w of windows) {
-    const flat = [];
-    for (const it of w.items) {
-      if (it.kind === "group") for (const t of it.tabs) flat.push({ tab: t, group: it });
-      else flat.push({ tab: it, group: null });
+    const items = w.items.filter((it) => it.kind !== "group" || it.tabs.length);
+    if (!items.length) continue;
+    const firstTab = items[0].kind === "group" ? items[0].tabs[0] : items[0];
+    const win = await chrome.windows.create({ url: firstTab.url, focused: false });
+    const first = (await chrome.tabs.query({ windowId: win.id }))[0].id; // loaded: a window needs an active tab
+    const ids = new Map(); // session tab -> promise of its final id
+    ids.set(firstTab, Promise.resolve(first));
+    for (const it of items) {
+      for (const t of it.kind === "group" ? it.tabs : [it]) {
+        if (!ids.has(t)) ids.set(t, (await createUnloaded({ windowId: win.id, url: t.url, pinned: !!t.pinned })).id);
+      }
+      if (it.kind === "group") {
+        const tabIds = await Promise.all(it.tabs.map((t) => ids.get(t)));
+        const gid = await chrome.tabs.group({ tabIds, createProperties: { windowId: win.id } });
+        await chrome.tabGroups.update(gid, { title: it.title || "", color: it.color || "grey", collapsed: !!it.collapsed });
+        report.groups++;
+      }
     }
-    if (!flat.length) continue;
-    const win = await chrome.windows.create({ url: flat[0].tab.url, focused: false });
-    const ids = [(await chrome.tabs.query({ windowId: win.id }))[0].id];
-    for (let i = 1; i < flat.length; i++) {
-      const t = flat[i].tab;
-      ids.push((await chrome.tabs.create({ windowId: win.id, url: t.url, index: i, active: false })).id);
+    if (firstTab.pinned) await chrome.tabs.update(first, { pinned: true });
+    const final = new Map(await Promise.all([...ids].map(async ([t, p]) => [t, await p])));
+    const active = [...final.keys()].find((t) => t.active);
+    if (active && final.get(active) !== first) {
+      await chrome.tabs.update(final.get(active), { active: true });
+      await chrome.tabs.discard(first).catch(() => null); // the opening tab, once another is active
     }
-    for (let i = 0; i < flat.length; i++) if (flat[i].tab.pinned) await chrome.tabs.update(ids[i], { pinned: true });
-    for (const g of w.items.filter((it) => it.kind === "group" && it.tabs.length)) {
-      const tabIds = flat.map((f, i) => (f.group === g ? ids[i] : null)).filter((id) => id !== null);
-      const gid = await chrome.tabs.group({ tabIds, createProperties: { windowId: win.id } });
-      await chrome.tabGroups.update(gid, { title: g.title || "", color: g.color || "grey", collapsed: !!g.collapsed });
-      report.groups++;
-    }
-    const active = flat.findIndex((f) => f.tab.active);
-    if (active >= 0) await chrome.tabs.update(ids[active], { active: true });
     if (w.geometry) {
       const g = w.geometry;
       const upd = g.state && g.state !== "normal"
@@ -311,7 +375,7 @@ async function openWindows(windows) {
       try { await chrome.windows.update(win.id, upd); } catch (e) { /* bounds refused: keep going */ }
     }
     report.windows.push(win.id);
-    report.tabs += ids.length;
+    report.tabs += final.size;
   }
   return report;
 }
