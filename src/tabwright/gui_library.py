@@ -376,12 +376,31 @@ class LibraryTree(QTreeWidget):
         self.status("undid the last library edit")
 
     def new_set(self, name: str, node: Node) -> bool:
+        """Save ``node`` as set ``name``; if the name is taken, ask: merge, replace or rename."""
         replace = False
-        if library.exists(name):
-            answer = QMessageBox.question(self, "Replace", f"A saved set named {name!r} exists. Replace it?")
-            if answer != QMessageBox.StandardButton.Yes:
+        while not replace and library.exists(name):
+            try:
+                can_merge = isinstance(node, Group) and isinstance(library.load(name), Group)
+            except (
+                OSError,
+                ValueError,
+                TypeError,
+            ):  # unreadable: it can be replaced or avoided, not merged into
+                can_merge = False
+            choice = self.ask_clash(name, can_merge)
+            if choice == "merge":
+                return self.merge_into(name, node)
+            if choice == "rename":
+                name, ok = QInputDialog.getText(
+                    self, "Rename", f"A set named {name!r} exists. Name for the new set", text=f"{name} 2"
+                )
+                if not ok or not name.strip():
+                    return False
+                name = name.strip()
+            elif choice == "replace":
+                replace = True
+            else:
                 return False
-            replace = True
 
         def change(sets):
             if sets[name] is not None and not replace:
@@ -389,6 +408,44 @@ class LibraryTree(QTreeWidget):
             return [(name, node)]
 
         return self.do([name], change, f"saved {name}")
+
+    def ask_clash(self, name: str, can_merge: bool) -> str | None:
+        """'merge', 'replace', 'rename', or None for Cancel."""
+        box = QMessageBox(
+            QMessageBox.Icon.Question,
+            "Name taken",
+            f"The library already has a set named {name!r}.",
+            QMessageBox.StandardButton.NoButton,
+            self,
+        )
+        choices = {}
+        if can_merge:
+            box.setInformativeText("Merge adds the tabs it does not have yet, at the end.")
+            choices[box.addButton("Merge", QMessageBox.ButtonRole.AcceptRole)] = "merge"
+        choices[box.addButton("Replace", QMessageBox.ButtonRole.DestructiveRole)] = "replace"
+        choices[box.addButton("Rename…", QMessageBox.ButtonRole.ActionRole)] = "rename"
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return choices.get(box.clickedButton())
+
+    def merge_into(self, name: str, group: Group) -> bool:
+        """Append the tabs of ``group`` whose URLs set ``name`` lacks; its own tabs, order, title and
+        colour stay."""
+
+        def change(sets):
+            have = sets[name]
+            if not isinstance(have, Group):
+                raise library.Refused(f"{name!r} is no longer a group")
+            urls, before = {t.url for t in have.tabs}, len(have.tabs)
+            for t in group.tabs:
+                if t.url not in urls:
+                    have.tabs.append(t)
+                    urls.add(t.url)
+            if len(have.tabs) == before:
+                raise library.Refused(f"every tab is already in {name!r}")
+            return [(name, have)]
+
+        return self.do([name], change, f"merged into {name}")
 
     # ------------------------------------------------------------ dropping
     def target_at(self, item: QTreeWidgetItem | None, position) -> tuple[tuple | None, int]:
@@ -448,6 +505,9 @@ class LibraryTree(QTreeWidget):
         if target is None:  # empty space: a new set
             node = copies[0] if len(copies) == 1 else _bundle(copies)
             default = node.title if isinstance(node, Group) and node.title else model.KINDS[type(node)]
+            if isinstance(node, Group) and library.exists(default):  # straight to merge/replace/rename
+                self.new_set(default, node)
+                return
             name, ok = QInputDialog.getText(
                 self, "New set", f"Name for this {model.KINDS[type(node)]}", text=default
             )

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMe
 from tabwright import library, model
 from tabwright.gui import NODE as MAIN_NODE
 from tabwright.gui import MainWindow
-from tabwright.gui_library import SET, NewSetDialog
+from tabwright.gui_library import SET, LibraryTree, NewSetDialog
 from tests.test_cli import _named
 
 ON = QAbstractItemView.DropIndicatorPosition.OnItem
@@ -26,6 +26,7 @@ def win(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
     QApplication.instance() or QApplication([])
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(LibraryTree, "ask_clash", lambda *a: "replace")
     return MainWindow()
 
 
@@ -492,9 +493,68 @@ def test_save_selected_asks_before_replacing(win, monkeypatch):
     w.lib.refresh(force=True)
     w.set_session(_named(), "test")
     monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("taken", True))
-    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
+    monkeypatch.setattr(LibraryTree, "ask_clash", lambda *a: None)  # Cancel
     w.lib_save()
     assert isinstance(disk("taken"), model.Window)
+
+
+def clash(w, monkeypatch, choice, existing):
+    """Drop the main tree's 'work' group (repo, CI) on empty space while set 'work' is ``existing``;
+    answer the clash with ``choice``. Returns what ask_clash was asked."""
+    library.save("work", existing)
+    w.lib.refresh(force=True)
+    w.set_session(_named(), "test")
+    asked = []
+    monkeypatch.setattr(
+        LibraryTree, "ask_clash", lambda self, name, can_merge: asked.append((name, can_merge)) or choice
+    )
+    monkeypatch.setattr(
+        QInputDialog, "getText", lambda *a, **k: pytest.fail("no name prompt before the choice")
+    )
+    w.lib.copy_in([w.session.windows[0].items[1]], None, 0)
+    return asked
+
+
+def test_a_dropped_group_whose_name_is_taken_can_merge(win, monkeypatch):
+    ci = copy.deepcopy(_named().windows[0].items[1].tabs[1])
+    ci.title = "CI old"  # same URL as the live CI tab: not added twice
+    lib_group = model.Group(
+        title="work", color="cyan", tabs=[ci, model.Tab(url="https://extra.example/", title="extra")]
+    )
+    assert clash(win, monkeypatch, "merge", lib_group) == [("work", True)]
+    g = disk("work")
+    assert [t.title for t in g.tabs] == ["CI old", "extra", "repo"] and g.color == "cyan"
+    win.lib.undo()
+    assert [t.title for t in disk("work").tabs] == ["CI old", "extra"]
+
+
+def test_a_merge_with_nothing_new_writes_nothing(win, monkeypatch):
+    clash(win, monkeypatch, "merge", _named().windows[0].items[1])
+    assert [t.title for t in disk("work").tabs] == ["repo", "CI"] and not win.lib.undo_stack
+
+
+def test_a_dropped_group_whose_name_is_taken_can_replace(win, monkeypatch):
+    assert clash(win, monkeypatch, "replace", _named().windows[1]) == [("work", False)]  # a window: no merge
+    assert [t.title for t in disk("work").tabs] == ["repo", "CI"]
+
+
+def test_rename_asks_again_while_the_new_name_is_taken(win, monkeypatch):
+    library.save("work 2", _named().windows[1])
+    names = iter([("work 2", True), ("work 3", True)])
+    answers = iter(["rename", "rename"])
+    library.save("work", _named().windows[1])
+    win.lib.refresh(force=True)
+    win.set_session(_named(), "test")
+    monkeypatch.setattr(LibraryTree, "ask_clash", lambda *a: next(answers))
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: next(names))
+    win.lib.copy_in([win.session.windows[0].items[1]], None, 0)
+    assert [t.title for t in disk("work 3").tabs] == ["repo", "CI"]
+    assert isinstance(disk("work"), model.Window) and isinstance(disk("work 2"), model.Window)
+
+
+def test_cancel_on_a_clash_changes_nothing(win, monkeypatch):
+    clash(win, monkeypatch, None, _named().windows[1])
+    assert isinstance(disk("work"), model.Window) and not win.lib.undo_stack
 
 
 def test_the_context_menu_acts_on_addresses(win, monkeypatch):
