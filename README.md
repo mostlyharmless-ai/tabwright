@@ -161,11 +161,12 @@ uv sync --extra gui && uv run tabwright gui     # or: pip install 'tabwright[gui
 A tree of windows, groups and tabs over the same model. Drag and drop moves tabs
 between windows and groups and groups between windows; illegal drops are refused.
 Right-click shows the tools that apply to the selected node kind, plus rename,
-group, ungroup, drop and new window; on a window, **Deploy window** opens a copy of it in
+group, ungroup, drop, new window and **Save as set…**; right-click on empty space offers
+**Save session as set…**; on a window, **Deploy window** opens a copy of it in
 the running browser as a new window, sending only that window. The top row selects
 browser and profile, shows whether it is running, and offers stop, forced stop, start,
-and apply (enabled only while the browser is stopped). Reports appear in the pane below
-the tree.
+and apply (enabled only while the browser is stopped). A report tool opens its report in
+a window of its own; a transform notes what it changed in the status bar.
 
 The **library pane** shows every named set as a tree: each set, then its windows, groups
 and tabs. Editing happens in place and is written to the set files at once:
@@ -177,7 +178,7 @@ and tabs. Editing happens in place and is written to the set files at once:
 - double-click or F2 renames a set or a group; Delete removes the selection;
 - right-click: Open in browser (a new window; nothing else changes), Duplicate, Colour,
   Rename, Delete, New set from URLs…;
-- Ctrl+Z (or Undo) reverts the last library edit.
+- Ctrl+Z (or right-click, Undo last library edit) reverts the last library edit.
 
 Sets stay templates, so copies never carry the running browser's ids. The pane re-reads the
 library folder whenever it changes, so sets written by the CLI or an agent appear by
