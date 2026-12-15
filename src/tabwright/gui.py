@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QHBoxLayout,
     QInputDialog,
@@ -251,46 +253,13 @@ class MainWindow(QMainWindow):
         self.tree.setToolTip(
             "Windows > groups > tabs, in tab-strip order.\n"
             "Drag to reorder: tabs into windows or groups, groups between windows.\n"
-            "Right-click for tools, colour, grouping and drop. Changes stay in the tree until you Apply."
+            "Right-click for tools, colour, grouping, save as set and drop.\n"
+            "Changes stay in the tree until you Apply."
         )
-        self.report = QPlainTextEdit()
-        self.report.setReadOnly(True)
-        self.report.setMaximumBlockCount(5000)
-        self.report.setToolTip("Reports from tools (duplicates, stats, URL checks…) and other messages.")
-        left = QSplitter(Qt.Orientation.Vertical)
-        left.addWidget(self.tree)
-        left.addWidget(self.report)
-        left.setSizes([600, 200])
-
         self.lib = LibraryTree(self.status, self.top_selected_nodes, self.open_windows)
-        lib_box = QVBoxLayout()
-        lib_box.addWidget(self.lib)
-        for text, slot, tip in [
-            (
-                "Save selected as…",
-                self.lib_save,
-                (
-                    "Save the selected tree node (or the whole session when nothing is selected) as a named set.\n"
-                    "Dragging from the tree onto empty library space does the same."
-                ),
-            ),
-            ("New set from URLs…", self.lib.new_from_urls, "Make a group or window set from pasted URLs."),
-            ("Undo", self.lib.undo, "Undo the last library edit (Ctrl+Z in the library pane)."),
-            (
-                "Refresh",
-                lambda: self.lib.refresh(force=True),
-                "Re-read the library folder (it is also re-read whenever it changes).",
-            ),
-        ]:
-            b = QPushButton(text)
-            b.clicked.connect(slot)
-            b.setToolTip(tip)
-            lib_box.addWidget(b)
-        lib_w = QWidget()
-        lib_w.setLayout(lib_box)
         split = QSplitter()
-        split.addWidget(left)
-        split.addWidget(lib_w)
+        split.addWidget(self.tree)
+        split.addWidget(self.lib)
         split.setSizes([1000, 300])
 
         root = QVBoxLayout()
@@ -310,10 +279,24 @@ class MainWindow(QMainWindow):
     def status(self, msg: str):
         self.statusBar().showMessage(msg, 8000)
 
-    def log(self, obj):
-        self.report.appendPlainText(
-            obj if isinstance(obj, str) else json.dumps(obj, indent=2, ensure_ascii=False)
+    def show_report(self, title: str, reports: list) -> QDialog:
+        """Show tool reports in a non-modal dialog; each report is text or JSON-able data."""
+        text = "\n\n".join(
+            r if isinstance(r, str) else json.dumps(r, indent=2, ensure_ascii=False) for r in reports
         )
+        dlg = QDialog(self)
+        dlg.setWindowTitle(title)
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box = QPlainTextEdit(text)
+        box.setReadOnly(True)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dlg.reject)
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(box)
+        lay.addWidget(buttons)
+        dlg.resize(640, 420)
+        dlg.show()
+        return dlg
 
     def poll(self):
         self.lib.refresh()  # re-reads only when the folder changed (the CLI, an agent, by hand)
@@ -512,11 +495,18 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ tools
     def context_menu(self, pos):
+        if self.tree.itemAt(pos) is None:  # empty space means the whole session
+            self.tree.clearSelection()
         nodes = self.selected_nodes()
-        if not nodes:
-            return
         menu = QMenu(self)
         menu.setToolTipsVisible(True)
+        if not nodes:
+            menu.addAction("Save session as set…", self.lib_save).setToolTip(
+                "Save every window as a named set in the library."
+            )
+            menu.addAction("New window", self.new_window).setToolTip("Add an empty window at the end.")
+            menu.exec(self.tree.viewport().mapToGlobal(pos))
+            return
         kinds = {model.KINDS[type(n)] for n in nodes}
         if len(kinds) == 1:
             kind = kinds.pop()
@@ -553,6 +543,11 @@ class MainWindow(QMainWindow):
             menu.addAction("Colour…", lambda: self.color_nodes(nodes)).setToolTip(
                 "Set a group's colour. A loose tab becomes a one-tab group so it can carry a colour."
             )
+        if len(nodes) == 1:
+            menu.addAction("Save as set…", self.lib_save).setToolTip(
+                "Save this node as a named set in the library.\n"
+                "Dragging it onto empty library space does the same."
+            )
         menu.addAction(f"Drop {len(nodes)} item(s)", lambda: self.drop(nodes)).setToolTip(
             "Remove from the tree. Nothing closes in the browser until you Apply."
         )
@@ -570,15 +565,20 @@ class MainWindow(QMainWindow):
                 return
             opts[name] = kw.get("type", str)(v) if v != "" else kw.get("default")
         if t.transform or t.name != "check-urls":
+            reports = []
             for n in nodes:
                 r = t.fn(n, session=self.session, **opts)
-                self.log(r["text"] if "text" in r else {"tool": t.name, "scope": model.KINDS[type(n)], **r})
-            if t.transform:
+                reports.append(r["text"] if "text" in r else {"scope": model.KINDS[type(n)], **r})
+            if t.transform:  # the tree shows the change; the report is a one-line note
                 self.rebuild()
+                brief = [{k: v for k, v in r.items() if not isinstance(v, (list, dict))} for r in reports]
+                self.status(f"{t.name}: " + "; ".join(json.dumps(b, ensure_ascii=False) for b in brief))
+            else:
+                self.show_report(t.name, reports)
             return
         self.status("checking URLs…")
         worker = Worker(lambda: [t.fn(n, session=self.session, **opts) for n in nodes], self)
-        worker.done.connect(lambda r: (self.log(r), self.status("check-urls done")))
+        worker.done.connect(lambda r: (self.show_report(t.name, [r]), self.status("check-urls done")))
         worker.start()
 
     def color_nodes(self, nodes: list[Node]):
