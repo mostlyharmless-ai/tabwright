@@ -617,7 +617,11 @@ chrome.omnibox.onInputEntered.addListener(async (text) => {
   const m = offered.get(text) || (await recall(text))[0] || (web(text) ? { url: text } : null);
   if (!m) return;
   const url = m.url;
-  const open = m.tab !== undefined ? await chrome.tabs.get(m.tab).catch(() => null) : null;
+  let open = m.tab !== undefined ? await chrome.tabs.get(m.tab).catch(() => null) : null;
+  if (!open || page(open.url) !== page(url)) { // gone, or gone on to another page: another copy, if any
+    open = (await chrome.tabs.query({})).filter((t) => !t.incognito && page(t.url) === page(url))
+      .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+  }
   if (open) {
     await chrome.tabs.update(open.id, { active: true });
     await chrome.windows.update(open.windowId, { focused: true });

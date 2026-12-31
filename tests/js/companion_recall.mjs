@@ -181,6 +181,13 @@ check("one suggestion per address", offeredNow.filter((x) => x.content === "http
 await chrome.omnibox.onInputEntered.fire(offeredNow[0].content); // pick the suggestion shown
 await tick();
 check("Enter on an open tab switches to it and its window", tabs.find((t) => t.id === 4).active === true && focusedWins.at(-1) === 2);
+const offeredAgain = [];
+await chrome.omnibox.onInputChanged.fire("delta", (s) => offeredAgain.push(...s));
+tabs.find((t) => t.id === 4).url = "https://moved-on.example/"; // Delta's tab goes elsewhere before Enter
+await chrome.omnibox.onInputEntered.fire(offeredAgain[0].content);
+await tick();
+check("a suggestion whose tab moved on switches to another copy of its page", tabs.find((t) => t.id === 50).active === true);
+tabs.find((t) => t.id === 4).url = "https://d.example/";
 const before2 = tabs.length;
 await chrome.omnibox.onInputEntered.fire("https://d.ex"); // typed, not picked: a search first
 await tick();
