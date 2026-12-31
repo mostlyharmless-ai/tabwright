@@ -388,8 +388,16 @@ class MainWindow(QMainWindow):
             s = model.from_dict(msg["session"])
             if not isinstance(s, Session):
                 raise ValueError(f"stage needs a session, got a {type(s).__name__.lower()}")
-            self.staged_before.append(self.session)
-            self.set_session(s, "staged by agent")
+            if QApplication.activeModalWidget():
+                # an Apply confirmation applies self.session once answered: never swap it underneath
+                raise ValueError("the GUI is waiting on a dialog; stage again once the human has answered it")
+            prev = self.session
+            try:
+                self.set_session(s, "staged by agent")
+            except Exception:
+                self.set_session(prev, "the tree from before a failed stage")
+                raise
+            self.staged_before.append(prev)
             self.undo_stage_btn.setEnabled(True)
             note = f": {msg['note']}" if msg.get("note") else ""
             self.status(

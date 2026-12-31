@@ -127,6 +127,12 @@ def apply(args: list[str]) -> Result:
     a = _parse(args)  # the parsed command, not the first word: `-- gui` is still `gui`
     if a and a.cmd in _BLOCKING and not (a.cmd == "gui" and a.action):
         return {"code": 1, "stdout": "", "stderr": f"`{a.cmd}` would block this server\n"}
+    if a and a.cmd == "gui" and a.action == "stage" and a.file == "-":
+        return {
+            "code": 1,
+            "stdout": "",
+            "stderr": "`gui stage -` would read this server's stdin: give a file\n",
+        }
     return _cli(args)
 
 

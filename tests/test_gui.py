@@ -167,7 +167,25 @@ def test_agent_port_get_stage_and_undo(app, tmp_path):
         "needs a session" in _ask(w, {"op": "stage", "session": model.to_dict(s.windows[0])}, path)["error"]
     )
     assert w.session is before  # refused stages change nothing
+
+    bad = model.to_dict(s)
+    bad["windows"][0]["geometry"] = {"width": 100}  # parses, then fails to render
+    assert _ask(w, {"op": "stage", "session": bad}, path)["error"]
+    assert w.session is before and not w.staged_before and not w.undo_stage_btn.isEnabled()
+    assert w.tree.invisibleRootItem().childCount() == len(before.windows)  # the view is back too
     w.port.close()
+
+
+def test_agent_port_refuses_to_stage_under_a_dialog(app, monkeypatch):
+    from tabwright import gui
+
+    w = MainWindow()
+    before = sample()
+    w.set_session(before, "test")
+    monkeypatch.setattr(gui.QApplication, "activeModalWidget", staticmethod(lambda: w))
+    with pytest.raises(ValueError, match="waiting on a dialog"):
+        w.port_handle({"op": "stage", "session": model.to_dict(sample())})
+    assert w.session is before and not w.staged_before
 
 
 def test_agent_port_leaves_a_running_gui_alone(app, tmp_path):

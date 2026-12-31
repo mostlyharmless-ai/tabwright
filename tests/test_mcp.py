@@ -105,6 +105,8 @@ async def test_run_is_read_only_and_apply_does_the_rest(tmp_path, monkeypatch):
         assert r["code"] == 1 and "no tabwright gui is listening" in r["stderr"]
         r = await call("run", ["gui", "stage", "-"])
         assert r["code"] == 1 and "replaces the running GUI's tree" in r["stderr"]
+        r = await call("apply", ["gui", "stage", "-"])
+        assert r["code"] == 1 and "stdin" in r["stderr"]
         staged = tmp_path / "staged.json"
         staged.write_text(model.dumps(sample()))
         r = await call("apply", ["gui", "stage", str(staged)])
