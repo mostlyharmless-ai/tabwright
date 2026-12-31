@@ -88,7 +88,11 @@ def emit(s: model.Session, a, note: str = "") -> None:
     if a.dry_run:
         if a.live:  # say what the running browser would lose and gain, not only the result
             ch = live.change(s, live.snapshot(a.browser, a.data_dir))
-            print("live change: " + ", ".join(f"{k} {_n(v)}" for k, v in ch.items()), file=sys.stderr)
+            print(
+                f"live change: close {len(ch['close'])}, open {len(ch['open'])}, "
+                f"move {ch['move']} (regroup {ch['regroup']}, reorder {ch['reorder']}), unseen {len(ch['unseen'])}",
+                file=sys.stderr,
+            )
             for k in ("close", "open"):
                 for t in ch[k]:
                     print(f"  {k}: {t_short(model.Tab(**t))}", file=sys.stderr)
