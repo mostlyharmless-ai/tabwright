@@ -115,6 +115,24 @@ def test_main_tree_acts_on_the_named_twin(app, monkeypatch):
     ] == ["https://x/", "https://y/", "https://x/"]
 
 
+def test_report_tools_open_a_dialog_and_transforms_only_note(app, monkeypatch):
+    from PySide6.QtWidgets import QDialog, QPlainTextEdit
+
+    from tabwright import tools
+
+    w = MainWindow()
+    w.set_session(sample(), "test")
+    shown = []
+    monkeypatch.setattr(w, "status", shown.append)
+    w.run_tool(tools.REGISTRY["stats"], [w.session])
+    (dlg,) = w.findChildren(QDialog)
+    assert (
+        dlg.windowTitle() == "stats" and '"scope": "session"' in dlg.findChild(QPlainTextEdit).toPlainText()
+    )
+    w.run_tool(tools.REGISTRY["dedupe"], [w.session])
+    assert len(w.findChildren(QDialog)) == 1 and shown[-1].startswith("dedupe: ")
+
+
 def _ask(w, msg, path):
     """Send one port request from a thread while this thread runs Qt's events, as the GUI would."""
     import threading
