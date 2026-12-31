@@ -130,6 +130,15 @@ groups.push({ id: 40, windowId: 9, title: "reading", color: "red" }); // a priva
 wins.push({ id: 9, focused: false, incognito: true });
 await chrome.windows.onCreated.fire({ id: 9, incognito: true });
 
+const born = tab(70, 1, "chrome://newtab/", 7); // a blank tab made inside work...
+tabs.push(born);
+await chrome.tabs.onCreated.fire({ ...born });
+born.groupId = -1;
+await chrome.tabs.onUpdated.fire(70, { groupId: -1 }, { ...born }); // ...taken out by hand...
+born.url = "https://a.example/";
+await chrome.tabs.onUpdated.fire(70, { url: born.url }, { ...born }); // ...then given a remembered page
+await tick();
+check("a tab born in a group and ungrouped by hand stays loose", !grouped.some(([t]) => t === 70));
 await port.onMessage.fire({ id: 1, op: "open", windows: [] }); // a companion write...
 await fresh(12, 1, "https://a.example/"); // ...during which a tab appears
 check("a tab made while the companion writes is not homed", !grouped.some(([t]) => t === 12));

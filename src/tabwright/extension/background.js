@@ -528,10 +528,12 @@ chrome.tabs.onCreated.addListener((t) => {
   remember(t);
   // a tab that arrives showing a page (a restored or unloaded one) is not fresh: homing it would
   // regroup loose tabs at every session restore. A link's tab arrives with only a pendingUrl.
-  if (!writes && !t.incognito && !web(t.url)) fresh.add(t.id);
+  // and a tab born inside a group has its group already
+  if (!writes && !t.incognito && !web(t.url) && !grouped(t.groupId)) fresh.add(t.id);
 });
 chrome.tabs.onUpdated.addListener((tabId, info, t) => {
   remember(t);
+  if (info.groupId !== undefined) fresh.delete(tabId); // grouped or ungrouped by hand: the user chose
   if (info.url && web(info.url) && fresh.delete(tabId)) home(t, info.url).catch(() => {});
 });
 chrome.tabs.onRemoved.addListener(async (tabId) => {
