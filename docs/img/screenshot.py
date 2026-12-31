@@ -3,6 +3,7 @@
 import os
 import sys
 import tempfile
+from pathlib import Path
 
 os.environ["XDG_DATA_HOME"] = tempfile.mkdtemp()
 from PySide6.QtWidgets import QApplication
@@ -96,10 +97,12 @@ for it in w.lib.items():
         and it.parent() is None
         or (it.parent() is not None and it.data(0, 0x0101) == "dashboards")
     )
-w.log(
-    "find: 2 matches for 'tabwright'\nw0/g2/t0  [project]  tabwright · GitHub\nw0/g2/t1  [project]  Issues · tabwright"
-)
 w.running.setText("● running (1) + bridge")
+w.start_port(Path(tempfile.mkdtemp()) / "gui.sock")  # a scratch socket: the indicator shows on
+w.undo_stage_btn.setEnabled(True)
+w.statusBar().showMessage(
+    "staged by agent: file 3 tabs into research: 2 windows, 13 tabs. Review, then Apply (bridge), or Undo staging"
+)
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QSplitter
 

@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### GUI
+- **Agent port**: a running GUI listens on a local socket. `tabwright gui get` prints its
+  main tree (tab ids kept) and `tabwright gui stage FILE|-` replaces the tree with a proposed
+  session for the human to review and apply. **Undo staging** restores the tree from before
+  the last stage. Over MCP, `gui get` is a read and `gui stage` goes through `apply`. The port
+  never writes to a browser, a profile or the library.
 - Saving a set under a name the library already has asks **Merge**, **Replace** or
   **Rename** (or Cancel). The question comes at once when a group dropped on the library pane
   carries a taken title. Merge, offered when both are groups, keeps the library group's

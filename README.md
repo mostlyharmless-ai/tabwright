@@ -184,6 +184,21 @@ Sets stay templates, so copies never carry the running browser's ids. The pane r
 library folder whenever it changes, so sets written by the CLI or an agent appear by
 themselves.
 
+**Agent port.** A running GUI listens on a local socket (`$XDG_RUNTIME_DIR/tabwright-gui-<uid>.sock`,
+or `$TABWRIGHT_GUI_SOCKET`), so an agent can stage a proposal in the main tree for you to
+review and apply:
+
+```sh
+tabwright gui get [--json]                  # the GUI's main tree, tab ids kept
+tabwright gui stage plan.json --note "why"  # replace the main tree with a proposed session
+```
+
+`stage` keeps the tree it replaces: **Undo staging** puts it back (repeat to step further
+back), discarding the staged tree and edits made to it since. The port never writes to the
+browser, a profile or the library; Apply (bridge) stays your button. Staging a session whose
+tabs carry the live ids (a `gui get` or `list --live --json`, edited) makes Apply move and
+close the real tabs rather than open copies.
+
 ## Live: the companion extension
 
 Every source flag set accepts `--live`: the session is read from the running browser
@@ -251,7 +266,8 @@ same contract over the Model Context Protocol on stdio, split by what a call can
 
 `run` refuses, with code 1, anything in the last row and tells the caller to use `apply`.
 The destructive annotation lets a client ask its human before the call. `gui` and `mcp`
-are refused by both, since they would block the server. The `tabwright://schema` resource
+are refused by both, since they would block the server; `gui get` is a read for `run`, and
+`gui stage` goes through `apply`. The `tabwright://schema` resource
 holds the model and the command contract, and the server's instructions tell an agent to
 read it, to dry-run before applying, and what the close guard refuses.
 

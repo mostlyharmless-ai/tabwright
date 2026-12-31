@@ -131,3 +131,124 @@ def test_report_tools_open_a_dialog_and_transforms_only_note(app, monkeypatch):
     )
     w.run_tool(tools.REGISTRY["dedupe"], [w.session])
     assert len(w.findChildren(QDialog)) == 1 and shown[-1].startswith("dedupe: ")
+
+
+def _ask(w, msg, path):
+    """Send one port request from a thread while this thread runs Qt's events, as the GUI would."""
+    import threading
+    import time
+
+    from tabwright import gui_port
+
+    out = {}
+
+    def go():
+        try:
+            out["reply"] = gui_port.request(msg, path, timeout=5)
+        except SystemExit as e:
+            out["error"] = str(e)
+
+    t = threading.Thread(target=go)
+    t.start()
+    deadline = time.time() + 10
+    while t.is_alive() and time.time() < deadline:
+        QApplication.processEvents()
+        t.join(0.01)
+    assert not t.is_alive(), "port request hung"
+    return out
+
+
+def test_agent_port_get_stage_and_undo(app, tmp_path):
+    path = tmp_path / "gui.sock"
+    w = MainWindow()
+    before = sample()
+    before.windows[0].items[0].extra["tabId"] = 7
+    w.set_session(before, "test")
+    assert w.start_port(path)
+
+    got = _ask(w, {"op": "get"}, path)["reply"]
+    assert got["staged"] == 0
+    s = model.from_dict(got["session"])
+    assert s.windows[0].items[0].extra["tabId"] == 7  # ids survive, so an edit can be applied live
+
+    s.windows.pop()  # the proposal: drop the second window
+    r = _ask(w, {"op": "stage", "session": model.to_dict(s), "note": "triage"}, path)["reply"]
+    assert r == {"ok": True, "windows": 1, "tabs": len(s.tabs())}
+    assert len(w.session.windows) == 1 and w.undo_stage_btn.isEnabled()
+    assert _ask(w, {"op": "get"}, path)["reply"]["staged"] == 1
+
+    w.undo_stage()
+    assert w.session is before and not w.undo_stage_btn.isEnabled()
+
+    assert "unknown op" in _ask(w, {"op": "apply"}, path)["error"]
+    assert (
+        "needs a session" in _ask(w, {"op": "stage", "session": model.to_dict(s.windows[0])}, path)["error"]
+    )
+    assert w.session is before  # refused stages change nothing
+
+    bad = model.to_dict(s)
+    bad["windows"][0]["geometry"] = {"width": 100}  # parses, then fails to render
+    assert _ask(w, {"op": "stage", "session": bad}, path)["error"]
+    assert w.session is before and not w.staged_before and not w.undo_stage_btn.isEnabled()
+    assert w.tree.invisibleRootItem().childCount() == len(before.windows)  # the view is back too
+    w.port.close()
+
+
+def test_agent_port_refuses_to_stage_under_a_dialog_menu_or_drag(app, monkeypatch):
+    from tabwright import gui
+
+    w = MainWindow()
+    before = sample()
+    w.set_session(before, "test")
+    stage = {"op": "stage", "session": model.to_dict(sample())}
+    for name in ("activeModalWidget", "activePopupWidget"):  # a dialog, then a context menu
+        with monkeypatch.context() as m:
+            m.setattr(gui.QApplication, name, staticmethod(lambda: w))
+            with pytest.raises(ValueError, match="busy with a dialog, menu or drag"):
+                w.port_handle(stage)
+    w.tree.dragging = True
+    with pytest.raises(ValueError, match="busy"):
+        w.port_handle(stage)
+    w.tree.dragging = False
+    assert w.session is before and not w.staged_before
+    w.port_handle(stage)  # and once all is answered, it stages
+    assert w.session is not before and w.staged_before == [before]
+
+
+def test_agent_port_leaves_a_running_gui_alone(app, tmp_path):
+    path = tmp_path / "gui.sock"
+    first, second = MainWindow(), MainWindow()
+    assert first.start_port(path)
+    assert first.port_label.text() == "⇄ agent port"
+    assert not second.start_port(path) and second.port is None
+    assert (
+        second.port_label.text() == "agent port off"
+        and "another tabwright gui" in second.port_label.toolTip()
+    )
+    assert _ask(first, {"op": "get"}, path)["reply"]["ok"]  # the first still answers
+    first.port.close()
+    path.touch()  # a stale file from a GUI that died is replaced
+    assert second.start_port(path)
+    second.port.close()
+
+
+def test_gui_get_without_a_gui_says_so(tmp_path, monkeypatch, capsys):
+    from tabwright import cli
+
+    monkeypatch.setenv("TABWRIGHT_GUI_SOCKET", str(tmp_path / "none.sock"))
+    with pytest.raises(SystemExit, match="no tabwright gui is listening"):
+        cli.main(["gui", "get"])
+    with pytest.raises(SystemExit, match="needs a session file"):
+        cli.main(["gui", "stage"])
+    with pytest.raises(SystemExit, match="cannot read"):
+        cli.main(["gui", "stage", str(tmp_path / "missing.json")])
+
+
+def test_a_broken_qtnetwork_costs_the_port_not_the_gui(app, tmp_path, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "PySide6.QtNetwork", None)  # import now raises ImportError
+    w = MainWindow()
+    assert not w.start_port(tmp_path / "gui.sock") and w.port is None
+    assert "QtNetwork failed to load" in w.statusBar().currentMessage()
+    assert w.port_label.text() == "agent port off" and "QtNetwork" in w.port_label.toolTip()
