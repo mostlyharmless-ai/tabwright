@@ -131,15 +131,15 @@ wins.push({ id: 9, focused: false, incognito: true });
 await chrome.windows.onCreated.fire({ id: 9, incognito: true });
 
 // the user groups the tab while homing looks up its old group
-chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (q && q.windowId === 1 && racing) { racing = false; tabs.find((t) => t.id === 71).groupId = 9; await chrome.tabs.onUpdated.fire(71, { groupId: 9 }, { ...tabs.find((t) => t.id === 71) }); } return r; })(chrome.tabGroups.query);
+chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (racing) { racing = false; tabs.find((t) => t.id === 71).groupId = 9; await chrome.tabs.onUpdated.fire(71, { groupId: 9 }, { ...tabs.find((t) => t.id === 71) }); } return r; })(chrome.tabGroups.query);
 let racing = true;
 await fresh(71, 1, "https://a.example/");
 check("a group chosen by hand while homing looked it up stands", !grouped.some(([t]) => t === 71));
-chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (q && q.windowId === 1 && moving) { moving = false; tabs.find((t) => t.id === 72).windowId = 2; } return r; })(chrome.tabGroups.query);
+chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (moving) { moving = false; tabs.find((t) => t.id === 72).windowId = 2; } return r; })(chrome.tabGroups.query);
 let moving = true; // the user drags the tab to another window while homing looks
 await fresh(72, 1, "https://f.example/"); // last in work (a.example is in reading by now)
 check("a tab moved to another window while homing looked is not pulled back", !grouped.some(([t]) => t === 72));
-chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (q && q.windowId === 1 && hopping) { hopping = false; tabs.find((t) => t.id === 73).url = "https://elsewhere.example/"; } return r; })(chrome.tabGroups.query);
+chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (hopping) { hopping = false; tabs.find((t) => t.id === 73).url = "https://elsewhere.example/"; } return r; })(chrome.tabGroups.query);
 let hopping = true; // the tab goes on to another page while homing looks
 await fresh(73, 1, "https://f.example/");
 check("a tab that went on to another page while homing looked is left loose", !grouped.some(([t]) => t === 73));
@@ -152,6 +152,14 @@ born.url = "https://a.example/";
 await chrome.tabs.onUpdated.fire(70, { url: born.url }, { ...born }); // ...then given a remembered page
 await tick();
 check("a tab born in a group and ungrouped by hand stays loose", !grouped.some(([t]) => t === 70));
+groups.push({ id: 90, windowId: 1, title: "reading", color: "cyan" }); // window 1 gets its own, unrelated "reading"
+await chrome.tabGroups.onCreated.fire(groups.at(-1));
+const r = tab(91, 2, "https://r.example/", 9, "Romeo"); // a page in window 2's reading
+tabs.push(r);
+await chrome.tabs.onUpdated.fire(91, { title: "Romeo" }, { ...r });
+await fresh(92, 1, "https://r.example/");
+check("a namesake group in another window is not the page's group", !grouped.some(([t]) => t === 92));
+groups.splice(groups.findIndex((g) => g.id === 90), 1);
 await port.onMessage.fire({ id: 1, op: "open", windows: [] }); // a companion write...
 await fresh(12, 1, "https://a.example/"); // ...during which a tab appears
 check("a tab made while the companion writes is not homed", !grouped.some(([t]) => t === 12));
@@ -165,6 +173,7 @@ for (const [id, url] of [[80, "https://q.example/?path=/"], [81, "https://q.exam
   await close(id);
 }
 check("a slash inside a query is part of the page", store.closed.filter((c) => c.url.startsWith("https://q.example/")).length === 2);
+
 
 const shown = [];
 await chrome.omnibox.onInputChanged.fire("example", (s) => shown.push(...s));

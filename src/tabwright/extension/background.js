@@ -517,7 +517,7 @@ const remember = (t) => {
   known.set(t.id, { url, title: t.title || "" });
   if (grouped(t.groupId)) pageGroup.set(page(url), t.groupId); // per page: kept when it goes loose
 };
-const learnGroup = (g) => groupInfo.set(g.id, { title: g.title || "", color: g.color });
+const learnGroup = (g) => groupInfo.set(g.id, { id: g.id, title: g.title || "", color: g.color });
 chrome.tabs.query({}).then((ts) => ts.forEach(remember), () => {});
 chrome.tabGroups.query({}).then((gs) => gs.forEach(learnGroup), () => {});
 chrome.tabGroups.onCreated.addListener(learnGroup);
@@ -571,13 +571,21 @@ chrome.tabs.onReplaced.addListener(async (added, removed) => {
 // the group a page last occupied: while it has been open this session, else when it last closed
 const lastGroup = async (url) =>
   groupInfo.get(pageGroup.get(page(url))) || (await closedReady, closed.find((c) => page(c.url) === page(url))?.group);
+// The live groups a remembered group can be: itself while it exists (same id and title), else,
+// once its id is gone (a restart, a closed group), the normal-window groups of its title.
+async function namesakes(g) {
+  if (!g) return [];
+  await privateReady;
+  const all = (await chrome.tabGroups.query({})).filter((x) => !privateWins.has(x.windowId));
+  const self = all.find((x) => x.id === g.id && x.title === g.title);
+  if (self) return [self];
+  return g.title ? all.filter((x) => x.title === g.title) : []; // an untitled group has no namesakes
+}
 async function home(t, url) {
   if (grouped(t.groupId)) return; // opened inside a group: it stays
   touched.delete(t.id);
-  const g = await lastGroup(url);
-  if (!g || !g.title) return; // an untitled group cannot be told apart by its title
-  const gs = (await chrome.tabGroups.query({ windowId: t.windowId })).filter((x) => x.title === g.title);
-  if (gs.length !== 1) return; // gone or ambiguous: left loose
+  const gs = (await namesakes(await lastGroup(url))).filter((x) => x.windowId === t.windowId);
+  if (gs.length !== 1) return; // in another window, gone or ambiguous: left loose
   const now = await chrome.tabs.get(t.id).catch(() => null);
   // the user chose while we looked: grouped it, ungrouped it, moved it to another window, or
   // went on to another page (a redirect too: left loose rather than guessed)
@@ -610,9 +618,13 @@ async function recall(text) {
 // for Firefox if anyone uses tw on it
 chrome.omnibox.setDefaultSuggestion({ description: "tabwright: switch to or reopen a tab matching %s" });
 let offered = new Map(); // suggestion content -> the match it showed: Enter acts on that one
+let asked = 0; // the latest input: a slower, older lookup must not replace what it offered
 chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
+  const mine = ++asked;
+  const found = await recall(text);
+  if (mine !== asked) return;
   const shown = [];
-  for (const m of await recall(text)) {
+  for (const m of found) {
     if (shown.length < 8 && !shown.some((x) => x.url === m.url)) shown.push(m); // one per address, as the bar shows
   }
   offered = new Map(shown.map((m) => [m.url, m]));
@@ -637,11 +649,7 @@ chrome.omnibox.onInputEntered.addListener(async (text) => {
     return;
   }
   // reopen where its group is: the one window holding a group of that title, else this window
-  const g = await lastGroup(url);
-  await privateReady;
-  const homes = g && g.title
-    ? (await chrome.tabGroups.query({})).filter((x) => x.title === g.title && !privateWins.has(x.windowId))
-    : [];
+  const homes = await namesakes(await lastGroup(url));
   const winIds = [...new Set(homes.map((x) => x.windowId))];
   const windowId = winIds.length === 1 ? winIds[0] : (await chrome.windows.getLastFocused()).id;
   const t = await chrome.tabs.create({ url, windowId, active: true });
