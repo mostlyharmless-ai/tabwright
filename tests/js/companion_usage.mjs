@@ -28,15 +28,20 @@ const chrome = {
   idle: { setDetectionInterval: () => {}, queryState: async () => "active", onStateChanged: ev() },
   management: {},
 };
-vm.runInNewContext(src, { chrome, console, setTimeout, Date });
+const setIntervalUnref = (f, ms) => setInterval(f, ms).unref(); // the poll must not keep node alive
+vm.runInNewContext(src, { chrome, console, setTimeout, setInterval: setIntervalUnref, Date });
 const tick = () => new Promise((r) => setTimeout(r, 5));
 await tick();
 chrome.tabs.onActivated.fire({ tabId: 2, windowId: 1 }); // while the sync waits on its group query
 await tick();
 groupsGate();
 await tick();
+chrome.windows.onFocusChanged.fire(-1); // Wayland's spurious "no window" on a tab click: ignored
+await new Promise((r) => setTimeout(r, 300));
+wins[0].focused = false; wins[1].focused = true; // the user moves to the private window
 chrome.tabs.onActivated.fire({ tabId: 5, windowId: 9 }); // a private window's tab
 chrome.windows.onFocusChanged.fire(9);
+await new Promise((r) => setTimeout(r, 300));
 chrome.tabs.onRemoved.fire(5, { windowId: 9, isWindowClosing: false });
 chrome.tabs.onUpdated.fire(5, { url: "https://secret.example/2" }, tabs[2]);
 chrome.tabs.onReplaced.fire(12, 2);
@@ -51,7 +56,8 @@ check("sync is stamped no later than that focus", usage[0].t <= usage[1].t);
 check("sync leaves out the private window's tab and group", usage[0].tabs.map((t) => t.tab).join() === "1,2" && usage[0].groups.map((g) => g.group).join() === "7");
 check("sync carries lastAccessed and idle", usage[0].tabs[0].lastAccessed === 111 && usage[0].idle === "active");
 check("no private tab's focus, close or url", !usage.some((u) => u.tab === 5));
-check("focusing a private window is leaving the browser", usage.some((u) => u.ev === "window" && u.win === null));
+const winEvs = usage.filter((u) => u.ev === "window").map((u) => u.win);
+check("a spurious no-window event is not logged; the private window is logged as leaving", JSON.stringify(winEvs) === "[null]");
 check("replacement reported", usage.some((u) => u.ev === "replace" && u.old === 2 && u.tab === 12 && u.url === "https://d.example/"));
 check("a new tab's address is reported", usage.some((u) => u.ev === "url" && u.tab === 20 && u.url === "https://e.example/"));
 check("nothing mentions secret.example", !JSON.stringify(sent).includes("secret"));

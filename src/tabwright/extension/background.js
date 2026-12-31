@@ -35,6 +35,7 @@ chrome.runtime.onInstalled.addListener(connect);
 // lost if the browser stops the worker meanwhile; the sync on the next connection restores the
 // state, so only the looks in that gap go uncounted. Move the queue to storage.session if it bites.
 const IDLE_S = 300;
+const FOCUS_SETTLE_MS = 250;
 const pending = [];
 let syncing = false; // while a sync collects the state, later events wait behind it
 function report(ev) {
@@ -69,6 +70,7 @@ async function collect() {
   const tabs = (await chrome.tabs.query({ windowType: "normal" })).filter((t) => !t.incognito);
   const wins = new Set(tabs.map((t) => t.windowId));
   const focused = (await chrome.windows.getAll({ windowTypes: ["normal"] })).find((w) => w.focused && !w.incognito);
+  lastWin = focused ? focused.id : null;
   const idle = await chrome.idle.queryState(IDLE_S);
   return {
     ev: "sync", focused: focused ? focused.id : null, idle,
@@ -86,11 +88,24 @@ const privateReady = chrome.windows.getAll().then((ws) => ws.forEach((w) => w.in
 chrome.windows.onCreated.addListener((w) => w.incognito && privateWins.add(w.id));
 chrome.windows.onRemoved.addListener((id) => privateWins.delete(id));
 const normal = async (win) => (await privateReady, !privateWins.has(win));
+// Which window has focus is asked, not taken from onFocusChanged: on Wayland that event reports
+// "no window" when a tab is clicked and nothing when the user leaves for another app, while the
+// windows' focused flag stays right. So each focus event, each tab switch and a 10 s poll ask.
+let lastWin;
+async function checkFocus() {
+  const w = (await chrome.windows.getAll({ windowTypes: ["normal"] })).find((x) => x.focused && !x.incognito);
+  const win = w ? w.id : null;
+  if (win !== lastWin) {
+    lastWin = win;
+    report({ ev: "window", win });
+  }
+}
+const recheck = () => setTimeout(() => checkFocus().catch(() => {}), FOCUS_SETTLE_MS);
+chrome.windows.onFocusChanged.addListener(recheck);
+setInterval(() => checkFocus().catch(() => {}), 10000);
 chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   if (await normal(windowId)) report({ ev: "focus", tab: tabId, win: windowId });
-});
-chrome.windows.onFocusChanged.addListener(async (w) => {
-  report({ ev: "window", win: w === chrome.windows.WINDOW_ID_NONE || !(await normal(w)) ? null : w });
+  recheck();
 });
 chrome.idle.setDetectionInterval(IDLE_S);
 chrome.idle.onStateChanged.addListener((state) => report({ ev: "idle", state }));
