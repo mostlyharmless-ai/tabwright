@@ -405,3 +405,39 @@ def test_recent_lists_closed_pages_with_their_last_group(tmp_path, monkeypatch, 
     cli.main(["recent", "zzz"])
     assert capsys.readouterr().out == ""
     assert _why_not_read(_parse(["recent", "a"])) is None
+
+
+def test_recent_keeps_a_background_tabs_group_and_sees_replacements(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    for e in [
+        sync(now - 3600 * S, active=1),
+        {
+            "t": now - 3000 * S,
+            "ev": "url",
+            "tab": 8,
+            "win": 1,
+            "url": "https://bg.example",
+            "title": "BG",
+            "group": 7,
+        },
+        {"t": now - 2900 * S, "ev": "group", "tab": 8, "group": -1},  # ungrouped before ever being looked at
+        {"t": now - 2800 * S, "ev": "close", "tab": 8},
+        {"t": now - 2000 * S, "ev": "close", "tab": 2},  # B closed...
+        {
+            "t": now - 1000 * S,
+            "ev": "replace",
+            "old": 1,
+            "tab": 9,
+            "win": 1,
+            "url": "https://b.example",
+            "title": "B",
+        },
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    assert [(r["url"], r["group"] and r["group"]["title"]) for r in rows] == [
+        ("https://bg.example", "work")
+    ]  # B is open again

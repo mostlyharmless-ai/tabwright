@@ -128,6 +128,13 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             p.group = {"title": g["title"], "color": g["color"]}
         return p
 
+    page_group: dict[str, int] = {}  # page -> id of the group it was last seen in while open
+
+    def note_group(tab: int) -> None:
+        info = tabs.get(tab, {})
+        if info.get("url") and info.get("group", -1) != -1:
+            page_group[norm(info["url"])] = info["group"]
+
     def reopen(urls) -> None:
         for u in urls:
             if u and (p := pages.get(norm(u))):
@@ -162,6 +169,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             end(t)  # a sync follows a gap (a restart, a reconnect): count up to it, capped
             tabs = {x["tab"]: x for x in e.get("tabs", [])}
             reopen(x.get("url") for x in tabs.values())
+            for tab in tabs:
+                note_group(tab)
             groups = {g["group"]: g for g in e.get("groups", [])}
             active = {x["win"]: x["tab"] for x in e.get("tabs", []) if x.get("active")}
             focused, idle = e.get("focused"), e.get("idle", "active") != "active"
@@ -187,7 +196,9 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
                 **tabs.get(e["tab"], {}),
                 **{k: e[k] for k in ("url", "title", "group") if k in e},
             }
+            note_group(e["tab"])
         elif ev == "replace":
+            reopen([e.get("url")])
             old = tabs.get(e["old"], {})
             if cur and cur[0] == e["old"]:
                 if old.get("url") and norm(old["url"]) == norm(e.get("url", "")):
@@ -197,10 +208,10 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             tabs.pop(e["old"], None)
             tabs[e["tab"]] = {**old, **{k: e[k] for k in ("url", "title", "group") if k in e}}
             active = {w: e["tab"] if a == e["old"] else a for w, a in active.items()}
+            note_group(e["tab"])
         elif ev == "group":
             tabs.setdefault(e["tab"], {})["group"] = e.get("group", -1)
-            if e.get("group", -1) != -1:
-                page(e["tab"])  # record the group now: it is kept when the tab goes loose
+            note_group(e["tab"])
         elif ev == "groupinfo":
             groups[e["group"]] = {"title": e.get("title", ""), "color": e.get("color", "grey")}
         elif ev == "close":
@@ -210,6 +221,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
                 norm(x.get("url") or "") == p.url for k, x in tabs.items() if k != e["tab"]
             ):
                 p.closed = t  # only when no other tab still shows it
+                if g := groups.get(page_group.get(p.url)):  # the group the page last occupied
+                    p.group = {"title": g["title"], "color": g["color"]}
             tabs.pop(e["tab"], None)
             active = {w: a for w, a in active.items() if a != e["tab"]}
         settle(t)

@@ -496,17 +496,16 @@ async function openWindows(windows) {
 const MAX_CLOSED = 1000;
 const page = (u) => (u || "").split("#")[0].replace(/\/$/, "");
 const web = (u) => /^https?:/.test(u || "");
-const known = new Map(); // tab id -> {url, title, lastGroupId, windowId}: what a closing tab was
+const known = new Map(); // tab id -> {url, title}: what a closing tab showed
+const pageGroup = new Map(); // page -> id of the group it was last seen in while open
 const groupInfo = new Map(); // group id -> {title, color}
 let closed = []; // most recent first: {url, title, group: {title, color} | null, t}
 const closedReady = chrome.storage.local.get("closed").then((r) => { closed = r.closed || []; }, () => {});
 const grouped = (id) => id !== undefined && id !== -1;
 const remember = (t) => {
   if (t.incognito || !t.url) return;
-  const prev = known.get(t.id);
-  // the group it last occupied, kept when the tab goes loose
-  const lastGroupId = grouped(t.groupId) ? t.groupId : prev?.lastGroupId;
-  known.set(t.id, { url: t.url, title: t.title || "", lastGroupId, windowId: t.windowId });
+  known.set(t.id, { url: t.url, title: t.title || "" });
+  if (grouped(t.groupId)) pageGroup.set(page(t.url), t.groupId); // per page: kept when it goes loose
 };
 const learnGroup = (g) => groupInfo.set(g.id, { title: g.title || "", color: g.color });
 chrome.tabs.query({}).then((ts) => ts.forEach(remember), () => {});
@@ -540,12 +539,17 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   known.delete(tabId);
   if (!k || !web(k.url)) return;
   await closedReady;
-  // the group it last occupied: a page reopened loose and closed again keeps its earlier group
-  const g = (grouped(k.lastGroupId) ? groupInfo.get(k.lastGroupId) : null)
-    || closed.find((c) => page(c.url) === page(k.url))?.group || null;
+  // the group the page last occupied, this time or an earlier time it was open
+  const g = groupInfo.get(pageGroup.get(page(k.url))) || closed.find((c) => page(c.url) === page(k.url))?.group || null;
   closed = [{ url: k.url, title: k.title, group: g, t: Date.now() }, ...closed.filter((c) => page(c.url) !== page(k.url))]
     .slice(0, MAX_CLOSED);
   chrome.storage.local.set({ closed }).catch(() => {});
+});
+chrome.tabs.onReplaced.addListener(async (added, removed) => {
+  known.delete(removed);
+  fresh.delete(removed);
+  const t = await chrome.tabs.get(added).catch(() => null);
+  if (t) remember(t);
 });
 const lastGroup = async (url) => (await closedReady, closed.find((c) => page(c.url) === page(url))?.group);
 async function home(t, url) {

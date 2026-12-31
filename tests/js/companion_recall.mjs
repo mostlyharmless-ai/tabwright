@@ -78,10 +78,27 @@ await chrome.tabs.onUpdated.fire(2, { groupId: 7 }, { ...tabs.find((t) => t.id =
 await chrome.tabs.onUpdated.fire(2, { groupId: -1 }, { ...tabs.find((t) => t.id === 2), groupId: -1 }); // ...and out
 await close(1); // Alpha, in "work" of window 1
 await close(3); // Gamma, in "reading" of window 2
+const f = tab(20, 1, "https://f.example/", 7, "Foxtrot"); // in work...
+tabs.push(f);
+await chrome.tabs.onUpdated.fire(20, { title: "Foxtrot" }, { ...f });
+await chrome.tabs.onUpdated.fire(20, { groupId: -1 }, { ...f, groupId: -1 }); // ...ungrouped...
+Object.assign(f, { url: "https://g.example/", title: "Golf", groupId: -1 });
+await chrome.tabs.onUpdated.fire(20, { url: f.url, title: f.title }, { ...f }); // ...then on to another page
+await close(20);
+check("a page does not inherit the group of the tab's previous page", store.closed[0].url === "https://g.example/" && store.closed[0].group === null);
+const h = tab(21, 1, "https://h.example/", 7, "Hotel");
+tabs.push(h);
+await chrome.tabs.onUpdated.fire(21, { title: "Hotel" }, { ...h });
+tabs.splice(tabs.indexOf(h), 1);
+tabs.push(tab(22, 1, "https://h.example/", 7, "Hotel")); // a prerendered copy swaps in
+await chrome.tabs.onReplaced.fire(22, 21);
+await tick();
+await close(22);
+check("a replaced tab's close is recorded, with its group", store.closed[0].url === "https://h.example/" && store.closed[0].group?.title === "work");
 await close(2);
 check("a tab closed loose after leaving a group keeps that group", store.closed[0].url === "https://b.example/" && store.closed[0].group?.title === "work");
 check("closed tabs are kept with their group, newest first",
-  store.closed?.map((c) => `${c.title}:${c.group?.title}`).join() === "https://b.example/:work,Gamma:reading,Alpha:work");
+  store.closed?.map((c) => `${c.title}:${c.group?.title}`).join() === "https://b.example/:work,Hotel:work,Golf:undefined,Gamma:reading,Alpha:work");
 
 await fresh(10, 1, "https://a.example/#top");
 check("a fresh tab on a page last in a group of its window joins it", grouped.some(([t, g]) => t === 10 && g === 7));
