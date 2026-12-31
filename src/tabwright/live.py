@@ -99,9 +99,10 @@ def _lis(seq: list[int]) -> int:
 def change(session: model.Session, now: model.Session) -> dict:
     """What applying ``session`` would do to the running browser ``now``, matched by tab id
     exactly as the extension matches: close, open, the closes the session never saw, and moves.
-    ``regroup`` counts kept tabs that change window or group; ``reorder`` the fewest kept tabs
-    that must move for each container's order to match (a tab merely shifted by others leaving
-    or arriving is neither); ``move`` is their sum."""
+    ``regroup`` counts kept tabs that change window or group; ``reorder`` the fewest of the
+    other kept tabs that must move for each window's strip order to match, which catches a group
+    moved past loose tabs as well as a reorder inside a group (a tab merely shifted by others
+    leaving or arriving is neither); ``move`` is their sum."""
     live_ids = {_id(t): t for t in now.tabs()}
     kept = {_id(t) for t in session.tabs()} & live_ids.keys()
     seen = set(session.extra.get("seen", []))
@@ -126,10 +127,10 @@ def change(session: model.Session, now: model.Session) -> dict:
         return out
 
     was, will = places(now), places(session)
-    stay = defaultdict(list)  # container -> old positions of the tabs that stay in it, in new order
+    stay = defaultdict(list)  # window -> old positions of its tabs that keep their container, in new order
     for i in sorted(kept, key=lambda i: will[i][1]):
         if was[i][0] == will[i][0]:
-            stay[will[i][0]].append(was[i][1])
+            stay[will[i][0][0]].append(was[i][1])
     regroup = sum(was[i][0] != will[i][0] for i in kept)
     reorder = sum(len(seq) - _lis(seq) for seq in stay.values())
     closing = [t for i, t in live_ids.items() if i not in kept]
