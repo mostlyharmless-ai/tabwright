@@ -494,7 +494,16 @@ async function openWindows(windows) {
 // and that is not in a group already, joins that group: never across windows, and never a tab
 // the companion makes while it writes.
 const MAX_CLOSED = 1000;
-const page = (u) => (u || "").split("#")[0].replace(/\/$/, "");
+const page = (u) => { // a page's key: no fragment, no trailing slash on its path (its query untouched)
+  try {
+    const x = new URL(u);
+    x.hash = "";
+    x.pathname = x.pathname.replace(/\/$/, "");
+    return x.href;
+  } catch (e) {
+    return u || "";
+  }
+};
 const web = (u) => /^https?:/.test(u || "");
 const known = new Map(); // tab id -> {url, title}: what a closing tab showed
 const pageGroup = new Map(); // page -> id of the group it was last seen in while open

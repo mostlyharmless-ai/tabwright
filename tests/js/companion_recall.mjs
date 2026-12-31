@@ -60,7 +60,7 @@ const chrome = {
   management: {},
 };
 const setIntervalUnref = (f, ms) => setInterval(f, ms).unref(); // the poll must not keep node alive
-vm.runInNewContext(src, { chrome, console, setTimeout, setInterval: setIntervalUnref, Date });
+vm.runInNewContext(src, { chrome, console, setTimeout, setInterval: setIntervalUnref, Date, URL });
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const check = (what, ok) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) process.exitCode = 1; };
 const close = async (id) => { tabs.splice(tabs.findIndex((t) => t.id === id), 1); await chrome.tabs.onRemoved.fire(id, { windowId: 1, isWindowClosing: false }); };
@@ -158,6 +158,13 @@ check("a tab made while the companion writes is not homed", !grouped.some(([t]) 
 
 await close(11); // Gamma, reopened loose in window 1, closed again
 check("a page closed loose keeps the group it last occupied", store.closed[0].title === "Gamma" && store.closed[0].group?.title === "reading");
+
+for (const [id, url] of [[80, "https://q.example/?path=/"], [81, "https://q.example/?path="]]) {
+  tabs.push(tab(id, 1, url, -1, `Q${id}`));
+  await chrome.tabs.onUpdated.fire(id, { title: `Q${id}` }, { ...tabs.at(-1) });
+  await close(id);
+}
+check("a slash inside a query is part of the page", store.closed.filter((c) => c.url.startsWith("https://q.example/")).length === 2);
 
 const shown = [];
 await chrome.omnibox.onInputChanged.fire("example", (s) => shown.push(...s));
