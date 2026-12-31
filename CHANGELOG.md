@@ -8,6 +8,10 @@
   window or group and reorder the fewest tabs that must move inside one. A triage that filed
   75 tabs used to report 471 moves. `--json` carries `regroup` and `reorder` as well. (#42)
 
+### Command line
+- Output cut short by its reader (`| head`, a pager that quits) ends quietly with exit 1
+  instead of a `BrokenPipeError` traceback. (#40)
+
 ### GUI
 - **Agent port**: a running GUI listens on a local socket. `tabwright gui get` prints its
   main tree (tab ids kept) and `tabwright gui stage FILE|-` replaces the tree with a proposed

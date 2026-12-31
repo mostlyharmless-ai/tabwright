@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -648,8 +649,14 @@ def main(argv=None) -> None:
     a = build_parser().parse_args(argv)
     try:
         a.fn(a)
+        sys.stdout.flush()  # output still in the buffer would otherwise fail at exit, past this handler
     except KeyError as e:
         raise SystemExit(f"no such node: {e.args[0]}") from None
+    except BrokenPipeError:
+        # The reader stopped early (head, a pager that quit): exit quietly, as Unix tools do.
+        # Point stdout at devnull so the interpreter's final flush cannot raise again.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":
