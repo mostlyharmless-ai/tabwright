@@ -139,6 +139,10 @@ chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (q &&
 let moving = true; // the user drags the tab to another window while homing looks
 await fresh(72, 1, "https://f.example/"); // last in work (a.example is in reading by now)
 check("a tab moved to another window while homing looked is not pulled back", !grouped.some(([t]) => t === 72));
+chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (q && q.windowId === 1 && hopping) { hopping = false; tabs.find((t) => t.id === 73).url = "https://elsewhere.example/"; } return r; })(chrome.tabGroups.query);
+let hopping = true; // the tab goes on to another page while homing looks
+await fresh(73, 1, "https://f.example/");
+check("a tab that went on to another page while homing looked is left loose", !grouped.some(([t]) => t === 73));
 const born = tab(70, 1, "chrome://newtab/", 7); // a blank tab made inside work...
 tabs.push(born);
 await chrome.tabs.onCreated.fire({ ...born });
@@ -158,7 +162,7 @@ check("a page closed loose keeps the group it last occupied", store.closed[0].ti
 const shown = [];
 await chrome.omnibox.onInputChanged.fire("example", (s) => shown.push(...s));
 const kinds = shown.map((s) => (s.description.includes("· open") ? "open" : "closed"));
-const firstClosed = kinds.indexOf("closed");
+const firstClosed = kinds.includes("closed") ? kinds.indexOf("closed") : kinds.length; // eight open matches can fill the list
 check("tw lists open tabs first, then closed ones not open",
   firstClosed > 0 && kinds.slice(firstClosed).every((k) => k === "closed") && !shown.slice(firstClosed).some((x) => x.content === "https://a.example/"));
 shown.length = 0;
