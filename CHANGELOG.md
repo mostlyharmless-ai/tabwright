@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Live writes
+- A live dry run's move count no longer counts tabs that only shift position as others leave
+  or arrive: it reports `move N (regroup R, reorder O)`, where regroup counts tabs that change
+  window or group and reorder the fewest tabs that must move inside one. A triage that filed
+  75 tabs used to report 471 moves. `--json` carries `regroup` and `reorder` as well. (#42)
+
 ### Command line
 - Output cut short by its reader (`| head`, a pager that quits) ends quietly with exit 1
   instead of a `BrokenPipeError` traceback. (#40)

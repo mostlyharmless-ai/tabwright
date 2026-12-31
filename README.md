@@ -237,8 +237,10 @@ A live snapshot records the tabs it saw. Apply takes a fresh look first and refu
 if it would close a tab the session never saw: one opened since the snapshot, or any open
 tab when the session came from a file, a named set or `compose`. Read again and redo the
 edit, or pass `--replace` when closing them is what you mean. `--dry-run` with `--live`
-lists the tabs that would close and open and counts the moves (`--json` for the same as
-data), so the change can be shown before it is made. The companion repeats the check on
+lists the tabs that would close and open and counts the moves: `regroup`, tabs that change
+window or group, and `reorder`, the fewest tabs that must move inside a window or group, so a
+tab merely shifted by others leaving is not counted (`--json` for the same as data). The
+change can be shown before it is made. The companion repeats the check on
 the tabs it is about to act on, and only ever touches normal windows: a tab in a popup or
 app window is neither listed nor closed. After upgrading, reload the extension on the
 browser's extensions page; `tabwright live status` says so while an older script is still
