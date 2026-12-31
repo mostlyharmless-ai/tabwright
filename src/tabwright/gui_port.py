@@ -32,7 +32,10 @@ def request(msg: dict, path: Path | None = None, timeout: float = 30.0) -> dict:
         s.connect(str(p))
     except OSError:
         s.close()
-        raise SystemExit(f"no tabwright gui is listening on {p}: start one with `tabwright gui`") from None
+        raise SystemExit(
+            f"no tabwright gui is listening on {p}: start one with `tabwright gui` "
+            "(a GUI that could not open its port shows 'agent port off')"
+        ) from None
     with s:
         s.sendall(json.dumps(msg).encode() + b"\n")
         buf = b""

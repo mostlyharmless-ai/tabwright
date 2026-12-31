@@ -201,7 +201,12 @@ def test_agent_port_leaves_a_running_gui_alone(app, tmp_path):
     path = tmp_path / "gui.sock"
     first, second = MainWindow(), MainWindow()
     assert first.start_port(path)
+    assert first.port_label.text() == "⇄ agent port"
     assert not second.start_port(path) and second.port is None
+    assert (
+        second.port_label.text() == "agent port off"
+        and "another tabwright gui" in second.port_label.toolTip()
+    )
     assert _ask(first, {"op": "get"}, path)["reply"]["ok"]  # the first still answers
     first.port.close()
     path.touch()  # a stale file from a GUI that died is replaced
@@ -228,3 +233,4 @@ def test_a_broken_qtnetwork_costs_the_port_not_the_gui(app, tmp_path, monkeypatc
     w = MainWindow()
     assert not w.start_port(tmp_path / "gui.sock") and w.port is None
     assert "QtNetwork failed to load" in w.statusBar().currentMessage()
+    assert w.port_label.text() == "agent port off" and "QtNetwork" in w.port_label.toolTip()

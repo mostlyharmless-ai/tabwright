@@ -263,6 +263,8 @@ class MainWindow(QMainWindow):
         self.undo_stage_btn.setEnabled(False)
         top.addWidget(self.undo_stage_btn)
         top.addWidget(self.running)
+        self.port_label = QLabel("")  # filled by start_port: whether agents can reach this GUI
+        top.addWidget(self.port_label)
         top.addStretch()
 
         self.tree = Tree(self)
@@ -354,23 +356,35 @@ class MainWindow(QMainWindow):
         try:  # imported here: a QtNetwork that fails to load costs the port, not the GUI
             from PySide6.QtNetwork import QLocalServer, QLocalSocket
         except ImportError as e:
-            self.status(f"agent port not started: QtNetwork failed to load: {e}")
-            return False
+            return self._port_off(f"QtNetwork failed to load: {e}")
         probe = QLocalSocket()
         probe.connectToServer(p)
         if probe.waitForConnected(300):
             probe.disconnectFromServer()
-            self.status(f"agent port not started: another tabwright gui listens on {p}")
-            return False
+            return self._port_off(f"another tabwright gui listens on {p}")
         QLocalServer.removeServer(p)  # a stale socket file left by a GUI that died
         self.port = QLocalServer(self)
         self.port.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         if not self.port.listen(p):
-            self.status(f"agent port not started: {self.port.errorString()}")
+            why = self.port.errorString()
             self.port = None
-            return False
+            return self._port_off(why)
         self.port.newConnection.connect(self._port_accept)
+        self.port_label.setText("⇄ agent port")
+        self.port_label.setStyleSheet("color: #188038")
+        self.port_label.setToolTip(
+            f"Agents can read and stage this tree: `tabwright gui get` / `gui stage`.\n{p}"
+        )
         return True
+
+    def _port_off(self, why: str) -> bool:
+        # A lasting mark, not only a status message: an agent's `gui get` would otherwise
+        # report that no GUI is listening while this one is open.
+        self.port_label.setText("agent port off")
+        self.port_label.setStyleSheet("color: #888")
+        self.port_label.setToolTip(f"Agents cannot reach this GUI: {why}")
+        self.status(f"agent port not started: {why}")
+        return False
 
     def _port_accept(self):
         while self.port and self.port.hasPendingConnections():

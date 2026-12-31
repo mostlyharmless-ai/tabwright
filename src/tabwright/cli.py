@@ -391,8 +391,10 @@ def cmd_gui_port(a):
         s = model.from_dict(reply["session"])
         if a.json:
             sys.stdout.write(model.dumps(s))
-        else:
+        elif s.windows:
             print(tree(s))
+        else:
+            print("the GUI's tree is empty", file=sys.stderr)
         if reply.get("staged"):
             print(f"{reply['staged']} staged tree(s) can be undone in the GUI", file=sys.stderr)
         return
