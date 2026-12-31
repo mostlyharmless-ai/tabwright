@@ -87,10 +87,16 @@ class Tree(QTreeWidget):
     def __init__(self, win: MainWindow):
         super().__init__()
         self.win = win
-        self.setHeaderLabels(["Item", "URL"])
+        self.setHeaderLabels(["Item", "Last used", "URL"])
         self.headerItem().setToolTip(0, "Window, group or tab; groups are drawn in their colour.")
-        self.headerItem().setToolTip(1, "The tab's URL.")
+        self.headerItem().setToolTip(
+            1,
+            "When you last looked at the tab, from the companion's usage log and the browser's own record.\n"
+            "Hover for how often, for how long, and its score (see `tabwright usage`).",
+        )
+        self.headerItem().setToolTip(2, "The tab's URL.")
         self.setColumnWidth(0, 420)
+        self.setColumnWidth(1, 80)
         # DragDrop rather than InternalMove, so sets can be dragged in from the library pane
         self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
@@ -160,6 +166,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("tabwright")
         self.resize(1300, 850)
         self.session = Session()
+        self.used: dict[int, dict] = {}  # usage per tab, by id(), for the "Last used" column
+        self.used_now = 0
         self.data_dir: Path | None = None
         self.staged_before: list[Session] = []  # trees an agent's stage replaced, newest last
         self.port = None  # a QLocalServer once start_port succeeds
@@ -328,6 +336,13 @@ class MainWindow(QMainWindow):
 
     def set_session(self, s: Session, origin: str):
         self.session = s
+        try:  # once per session, not per rebuild: it reads the whole usage log
+            now = tools.now_ms()
+            rows, _ = tools.usage_rows(s, s, now)
+            self.used = {id(r["node"]): r for r in rows}
+            self.used_now = now
+        except (OSError, SystemExit):
+            self.used = {}
         self.rebuild()
         self.status(f"loaded {origin}: {len(s.windows)} windows, {len(s.tabs())} tabs")
 
@@ -459,7 +474,7 @@ class MainWindow(QMainWindow):
         self.poll()
 
     def add_item(self, parent, node, text, url):
-        item = QTreeWidgetItem(parent, [text, url])
+        item = QTreeWidgetItem(parent, [text, "", url])
         item.setData(0, NODE, node)
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled)
         return item
@@ -469,7 +484,10 @@ class MainWindow(QMainWindow):
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsDropEnabled)
         tip = f"{t.title}\n{t.url}" + ("\npinned" if t.pinned else "") + ("\nactive tab" if t.active else "")
         item.setToolTip(0, tip)
-        item.setToolTip(1, tip)
+        item.setToolTip(2, tip)
+        if r := self.used.get(id(t)):
+            item.setText(1, tools.ago(r["last_used"], self.used_now))
+            item.setToolTip(1, f"{r['uses']} looks, {r['focus_s'] // 60} min in all, score {r['score']:.2f}")
         return item
 
     def iter_items(self):

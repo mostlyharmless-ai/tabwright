@@ -51,6 +51,7 @@ process control are not yet ported elsewhere.
 | see every window and tab group of a running browser | `tabwright list --live` |
 | find which window and group a page is open in | `tabwright find --live github.com/acme` |
 | see which tabs you haven't looked at in weeks | `tabwright usage --live` |
+| close the tabs you no longer use, safely | `tabwright cull --live --dry-run`, then `--apply` |
 | export a tab group's URLs, or a window as Markdown | `tabwright export --live group:reading --format urls` |
 | remove duplicate tabs, safely | `tabwright dedupe --live --dry-run`, then `--apply` |
 | save a tab group to reuse later | `tabwright save reading --live group:reading` |
@@ -126,6 +127,7 @@ session) and refuses scopes it does not apply to. `tabwright tools` lists them.
 | `export --format md\|urls` | report | session, window, group, tab |
 | `check-urls --timeout --workers` | report | session, window, group, tab |
 | `dedupe` | transform | session, window, group |
+| `cull --days N --min-score S --keep GROUPS` | transform | session, window, group |
 | `strip-tracking-params` | transform | session, window, group, tab |
 | `sort --by domain\|title\|url` | transform | session, window, group |
 | `group-by-domain --min N` | transform | session, window |
@@ -161,7 +163,8 @@ concurrent writers never overwrite each other and a full disk never truncates a 
 uv sync --extra gui && uv run tabwright gui     # or: pip install 'tabwright[gui]'
 ```
 
-A tree of windows, groups and tabs over the same model. Drag and drop moves tabs
+A tree of windows, groups and tabs over the same model, with when each tab was last used
+(hover for how often, for how long and its score). Drag and drop moves tabs
 between windows and groups and groups between windows; illegal drops are refused.
 Right-click shows the tools that apply to the selected node kind, plus rename,
 group, ungroup, drop, new window and **Save as set…**; right-click on empty space offers
@@ -264,8 +267,20 @@ too. Sets never keep either.
 
 ```sh
 tabwright usage --live                 # every open tab, least recently used first
-tabwright usage --live w0 --json       # path, group, title, url, last_used (ms), uses, focus_s
+tabwright usage --live w0 --json       # path, group, title, url, last_used (ms), uses, focus_s, score
+tabwright cull --live --dry-run        # the tabs unused for 30 days that score under 1
+tabwright cull --live --days 60 --keep reference,status --apply
 ```
+
+A tab's **score** counts each look as a minute plus its length, halved for every 14 days
+since: four minutes today score 5, the same four minutes four weeks ago 1.25. A last-active
+time from the browser that the log did not see counts as one look; for a tab never
+activated, the browser's time is when the tab was created or restored. `cull` closes the tabs
+in scope that were last used at least `--days` ago (default 30) and score under
+`--min-score` (default 1, about one recent look). It never closes a pinned or active tab, a
+tab in a `--keep` group, or a window's last tab, and removes the groups it empties. A tab
+with no record at all counts as unused only once the log is older than `--days`. Being a
+transform, it goes through `--dry-run`, `gui stage` and `--apply` like any other.
 
 Chromium reads host manifests from the browser's default user data dir even when it
 runs on `--user-data-dir`; the host finds the actual data dir from its parent process,

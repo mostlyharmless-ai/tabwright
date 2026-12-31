@@ -85,6 +85,14 @@ library.save(
     ),
 )
 library.save("lisbon trip", session.windows[0].items[3])
+import time
+
+NOW = 1_767_225_600_000
+time.time = lambda: NOW / 1000  # a fixed "now", so a re-render is identical
+# days since each tab was last used, in tree order: the "Last used" column
+ages = [0.01, 2, 9, 41, 0.2, 1, 3, 60, 75, 5, 12, 0.05, 1.5]
+for tab, days in zip(session.tabs(), ages, strict=True):
+    tab.extra["lastAccessed"] = int(NOW - days * 86400_000)
 w = MainWindow()
 w.resize(1360, 640)
 w.set_session(session, "bridge")

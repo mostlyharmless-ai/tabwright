@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Usage
+- A score per tab: each look counts a minute plus its length, halved for every 14 days
+  since. `usage` reports it, and the GUI shows when each tab was last used in a new
+  **Last used** column (hover for looks, time and score).
+- `tabwright cull [PATH] [--days 30] [--min-score 1] [--keep GROUPS]` closes the tabs last
+  used at least `--days` ago that score under `--min-score`: never pinned or active tabs,
+  `--keep` groups or a window's last tab; emptied groups go too. A transform, so
+  `--dry-run`, `gui stage` and `--apply` work as for any other, and the GUI offers it on
+  right-click.
 - The companion keeps a log of which tabs you use: the host appends what the active tab
   of the focused window is, while you are not idle, with page loads, group changes and
   closes, to `~/.local/share/tabwright/usage/` (yours only, never sent anywhere; private
