@@ -218,3 +218,25 @@ def test_a_replaced_tab_carries_on_under_its_new_id():
     assert pages["https://a.example/x"].focus_ms == 4 * S
     d = pages["https://d.example"]
     assert (d.uses, d.focus_ms, d.last_used, d.group) == (1, 5 * S, 9 * S, {"title": "work", "color": "blue"})
+
+
+def test_companion_reports_usage_in_a_stub_browser():
+    """Runs the real background.js under Node against a stubbed `chrome`; see tests/js."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    here = Path(__file__).parent
+    ext = here.parent / "src/tabwright/extension/background.js"
+    r = subprocess.run(
+        ["node", str(here / "js/companion_usage.mjs"), str(ext)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr

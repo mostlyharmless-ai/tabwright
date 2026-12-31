@@ -29,7 +29,6 @@ function connect() {
 }
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
-connect();
 
 // Usage: what the user looks at, reported to the host, which keeps the log (tabwright/usage.py).
 // Private windows are left out. shortcut: events wait in memory while the host is away and are
@@ -37,9 +36,14 @@ connect();
 // state, so only the looks in that gap go uncounted. Move the queue to storage.session if it bites.
 const IDLE_S = 300;
 const pending = [];
+let syncing = false; // while a sync collects the state, later events wait behind it
 function report(ev) {
   pending.push({ t: Date.now(), ...ev });
   if (pending.length > 10000) pending.shift();
+  flush();
+}
+function flush() {
+  if (syncing) return;
   try {
     while (port && pending.length) {
       port.postMessage({ usage: pending[0] });
@@ -50,11 +54,23 @@ function report(ev) {
   }
 }
 async function sync() {
+  if (syncing) return;
+  syncing = true;
+  const t = Date.now();
+  const at = pending.length;
+  try {
+    pending.splice(at, 0, { t, ...(await collect()) }); // logged before what happened meanwhile
+  } finally {
+    syncing = false;
+    flush();
+  }
+}
+async function collect() {
   const tabs = (await chrome.tabs.query({ windowType: "normal" })).filter((t) => !t.incognito);
   const wins = new Set(tabs.map((t) => t.windowId));
   const focused = (await chrome.windows.getAll({ windowTypes: ["normal"] })).find((w) => w.focused && !w.incognito);
   const idle = await chrome.idle.queryState(IDLE_S);
-  report({
+  return {
     ev: "sync", focused: focused ? focused.id : null, idle,
     tabs: tabs.map((t) => ({
       tab: t.id, win: t.windowId, url: t.url || t.pendingUrl || "", title: t.title || "", group: t.groupId,
@@ -62,7 +78,7 @@ async function sync() {
     })),
     groups: (await chrome.tabGroups.query({})).filter((g) => wins.has(g.windowId))
       .map((g) => ({ group: g.id, title: g.title || "", color: g.color })),
-  });
+  };
 }
 // Private windows, so their events are dropped; focusing one counts as leaving the browser.
 const privateWins = new Set();
@@ -449,3 +465,5 @@ async function openWindows(windows) {
   }
   return report;
 }
+
+connect(); // last, so everything it reaches is declared
