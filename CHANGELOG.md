@@ -1,12 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-31)
+
+An agent port to stage proposals in the GUI, a simpler GUI layout, a dry run that counts the
+moves that matter, and companion-made tabs that open unloaded. **After upgrading, reload the
+companion extension** on the browser's extensions page; `tabwright live status` shows its
+version.
 
 ### Live writes
 - A live dry run's move count no longer counts tabs that only shift position as others leave
-  or arrive: it reports `move N (regroup R, reorder O)`, where regroup counts tabs that change
-  window or group and reorder the fewest tabs that must move inside one. A triage that filed
-  75 tabs used to report 471 moves. `--json` carries `regroup` and `reorder` as well. (#42)
+  or arrive: it reports `move N (regroup R, reorder O)`. Regroup counts tabs that change
+  window or group; reorder, the fewest of the others that must move to match each window's
+  new order, so a group moved past loose tabs counts as well as a reorder inside one. A
+  triage that filed 75 tabs used to report 471 moves. `--json` carries `regroup` and
+  `reorder` as well. (#42)
 
 ### Command line
 - Output cut short by its reader (`| head`, a pager that quits) ends quietly with exit 1
@@ -17,7 +24,8 @@
   main tree (tab ids kept) and `tabwright gui stage FILE|-` replaces the tree with a proposed
   session for the human to review and apply. **Undo staging** restores the tree from before
   the last stage. Over MCP, `gui get` is a read and `gui stage` goes through `apply`. The port
-  never writes to a browser, a profile or the library.
+  never writes to a browser, a profile or the library. The top row shows whether agents can
+  reach the GUI (**⇄ agent port** or **agent port off**, with the reason). (#41)
 - Saving a set under a name the library already has asks **Merge**, **Replace** or
   **Rename** (or Cancel). The question comes at once when a group dropped on the library pane
   carries a taken title. Merge, offered when both are groups, keeps the library group's
@@ -27,6 +35,7 @@
   own, and transforms note what changed in the status bar. **Save as set…** (one node) and
   **Save session as set…** (empty space) moved to the tree's right-click menu; New set from
   URLs and Undo were already on the library's, and the library re-reads its folder by itself.
+  (#38)
 
 ### Companion extension
 - Tabs that `open` and a live apply create now open **unloaded**: each is discarded as soon
