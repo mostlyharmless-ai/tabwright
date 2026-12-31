@@ -157,7 +157,7 @@ def usage_rows(node: Node, session: Session | None, now_ms: int) -> tuple[list[d
                     "last_used": last,
                     "uses": p.uses if p else 0,
                     "focus_s": (p.focus_ms // 1000) if p else 0,
-                    "score": round(score, 2),
+                    "score": score,  # exact: cull compares it; reports round it
                     "node": n,
                     "window": window,
                     "parent": group if inner else window,
@@ -179,7 +179,10 @@ def _usage_text(rows: list[dict], now_ms: int) -> str:
 
 
 def _public(r: dict) -> dict:
-    return {k: v for k, v in r.items() if k not in ("node", "window", "parent")}
+    return {
+        **{k: v for k, v in r.items() if k not in ("node", "window", "parent")},
+        "score": round(r["score"], 2),
+    }
 
 
 def now_ms() -> int:

@@ -161,7 +161,9 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             for x in e.get("tabs", []):
                 seen = int(x.get("lastAccessed") or 0)
                 if seen and (p := page(x["tab"])) and seen > (p.last_used or 0):
-                    p.score += look_score(seen, 0, now)  # a look the log did not see
+                    if not (x.get("active") and x["win"] == focused and not idle):
+                        p.score += look_score(seen, 0, now)  # a look the log did not see
+                    # else: the look this sync starts is that same look, and is credited when it ends
                     p.last_used = seen
         elif ev == "focus":
             active[e["win"]] = e["tab"]

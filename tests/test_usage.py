@@ -320,3 +320,38 @@ def test_cull_spares_untracked_tabs_while_the_log_is_young(tmp_path, monkeypatch
 def test_cull_holds_untracked_tabs_to_the_score_too(tmp_path, monkeypatch, capsys):
     left, _ = run_cull(tmp_path, monkeypatch, capsys, 60, "--min-score", "0")
     assert "untracked" in left and "old" in left  # nothing scores under 0
+
+
+def test_the_look_a_sync_finds_is_credited_once():
+    now = 100 * DAY
+    pages = usage.fold(
+        [
+            sync(now - 240 * S, active=1, extra={1: {"lastAccessed": now - 300 * S}}),
+            {"t": now, "ev": "window", "win": None},
+        ],
+        now,
+    )
+    assert round(pages["https://a.example/x"].score, 6) == round(
+        usage.look_score(now - 240 * S, 240 * S, now), 6
+    )
+
+
+def test_cull_decides_on_the_exact_score(tmp_path, monkeypatch, capsys):
+    from tabwright import tools
+
+    now = 1_767_225_600_000
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    s = model.Session(
+        browser="brave",
+        windows=[
+            model.Window(
+                items=[
+                    model.Tab(url=f"https://{n}.example", extra={"lastAccessed": now - 196 * DAY})
+                    for n in "ab"
+                ]
+            )
+        ],
+    )
+    r = tools.cull(s.windows[0], session=s, min_score=0.00001)  # 196 days: about 0.00006
+    assert r["count"] == 0
