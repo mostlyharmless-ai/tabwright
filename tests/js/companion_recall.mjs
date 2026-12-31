@@ -135,6 +135,10 @@ chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (q &&
 let racing = true;
 await fresh(71, 1, "https://a.example/");
 check("a group chosen by hand while homing looked it up stands", !grouped.some(([t]) => t === 71));
+chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (q && q.windowId === 1 && moving) { moving = false; tabs.find((t) => t.id === 72).windowId = 2; } return r; })(chrome.tabGroups.query);
+let moving = true; // the user drags the tab to another window while homing looks
+await fresh(72, 1, "https://f.example/"); // last in work (a.example is in reading by now)
+check("a tab moved to another window while homing looked is not pulled back", !grouped.some(([t]) => t === 72));
 const born = tab(70, 1, "chrome://newtab/", 7); // a blank tab made inside work...
 tabs.push(born);
 await chrome.tabs.onCreated.fire({ ...born });

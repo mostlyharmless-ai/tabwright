@@ -570,7 +570,8 @@ async function home(t, url) {
   const gs = (await chrome.tabGroups.query({ windowId: t.windowId })).filter((x) => x.title === g.title);
   if (gs.length !== 1) return; // gone or ambiguous: left loose
   const now = await chrome.tabs.get(t.id).catch(() => null);
-  if (!now || touched.has(t.id) || grouped(now.groupId)) return; // the user chose while we looked
+  // the user chose while we looked: grouped it, ungrouped it, or moved it to another window
+  if (!now || touched.has(t.id) || grouped(now.groupId) || now.windowId !== t.windowId) return;
   await chrome.tabs.group({ tabIds: t.id, groupId: gs[0].id });
 }
 

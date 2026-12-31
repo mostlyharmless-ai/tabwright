@@ -217,10 +217,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         elif ev == "close":
             if cur and cur[0] == e["tab"]:
                 end(t)
-            if (p := page(e["tab"])) and not any(
-                norm(x.get("url") or "") == p.url for k, x in tabs.items() if k != e["tab"]
-            ):
-                p.closed = t  # only when no other tab still shows it
+            if p := page(e["tab"]):
+                p.closed = t  # a later close overwrites it; a page open at the end is not closed
                 v = page_group.get(p.url)  # the group the page last occupied
                 if g := (groups.get(v) if isinstance(v, int) else v):
                     p.group = {"title": g["title"], "color": g["color"]}
