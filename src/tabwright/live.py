@@ -7,12 +7,14 @@ This module is the client side plus the installer for the host manifest.
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import os
 import socket
 import stat
 import sys
+from collections import defaultdict
 from importlib import resources
 from pathlib import Path
 
@@ -85,9 +87,21 @@ def snapshot(browser: str = "brave", data_dir: Path | None = None) -> model.Sess
     return s
 
 
+def _lis(seq: list[int]) -> int:
+    """Length of the longest increasing subsequence: the tabs that can stay put."""
+    tails: list[int] = []
+    for x in seq:
+        i = bisect.bisect_left(tails, x)
+        tails[i : i + 1] = [x]
+    return len(tails)
+
+
 def change(session: model.Session, now: model.Session) -> dict:
     """What applying ``session`` would do to the running browser ``now``, matched by tab id
-    exactly as the extension matches: close, open, move, and the closes the session never saw."""
+    exactly as the extension matches: close, open, the closes the session never saw, and moves.
+    ``regroup`` counts kept tabs that change window or group; ``reorder`` the fewest kept tabs
+    that must move for each container's order to match (a tab merely shifted by others leaving
+    or arriving is neither); ``move`` is their sum."""
     live_ids = {_id(t): t for t in now.tabs()}
     kept = {_id(t) for t in session.tabs()} & live_ids.keys()
     seen = set(session.extra.get("seen", []))
@@ -96,19 +110,35 @@ def change(session: model.Session, now: model.Session) -> dict:
         return [{"title": t.title, "url": t.url} for t in tabs]
 
     def places(s: model.Session) -> dict:
-        return {
-            _id(t): (w.extra.get("windowId"), i)
-            for w in s.windows
-            for i, t in enumerate(w.tabs())
-            if _id(t) in kept
-        }
+        """tab id -> (container, position in strip order). A container is a window (by id, or
+        by index when new) and, for a grouped tab, its group (by id, or by title when new)."""
+        out, pos = {}, 0
+        for wi, w in enumerate(s.windows):
+            win = w.extra.get("windowId") or ("new", wi)
+            for it in w.items:
+                group = (
+                    (it.extra.get("groupId") or ("title", it.title)) if isinstance(it, model.Group) else None
+                )
+                for t in it.tabs if isinstance(it, model.Group) else [it]:
+                    if _id(t) in kept:
+                        out[_id(t)] = ((win, group), pos)
+                    pos += 1
+        return out
 
     was, will = places(now), places(session)
+    stay = defaultdict(list)  # container -> old positions of the tabs that stay in it, in new order
+    for i in sorted(kept, key=lambda i: will[i][1]):
+        if was[i][0] == will[i][0]:
+            stay[will[i][0]].append(was[i][1])
+    regroup = sum(was[i][0] != will[i][0] for i in kept)
+    reorder = sum(len(seq) - _lis(seq) for seq in stay.values())
     closing = [t for i, t in live_ids.items() if i not in kept]
     return {
         "close": brief(closing),
         "open": brief(t for t in session.tabs() if _id(t) not in kept),
-        "move": sum(was[i] != will[i] for i in kept),
+        "move": regroup + reorder,
+        "regroup": regroup,
+        "reorder": reorder,
         "unseen": brief(t for t in closing if _id(t) not in seen),
     }
 

@@ -146,7 +146,38 @@ def test_change_reports_close_open_move_and_unseen():
     assert [t["url"] for t in ch["close"]] == ["https://e/1", "https://e/4"]
     assert [t["url"] for t in ch["unseen"]] == ["https://e/4"]
     assert [t["url"] for t in ch["open"]] == ["https://new/"]
-    assert ch["move"] == 1
+    assert ch["move"] == 1 and ch["regroup"] == 0 and ch["reorder"] == 1
+
+
+def test_move_counts_regroups_and_reorders_not_shifts():
+    def grouped():  # window 1: tabs 1, 2, then group 9 holding tabs 3, 4
+        d = _live(1, 2)
+        tabs = [
+            {"kind": "tab", "url": f"https://e/{i}", "title": f"t{i}", "extra": {"tabId": i}} for i in (3, 4)
+        ]
+        d["windows"][0]["items"].append(
+            {
+                "kind": "group",
+                "title": "g",
+                "color": "red",
+                "collapsed": False,
+                "tabs": tabs,
+                "extra": {"groupId": 9},
+            }
+        )
+        return model.from_dict(d)
+
+    now = grouped()
+    s = grouped()
+    del s.windows[0].items[0]  # tab 1 closes: tabs 2, 3, 4 shift left but nothing moves
+    ch = live.change(s, now)
+    assert (ch["move"], ch["regroup"], ch["reorder"]) == (0, 0, 0)
+    tab2 = s.windows[0].items.pop(0)
+    s.windows[0].items[0].tabs.append(tab2)  # tab 2 joins the group, at its end
+    s.windows[0].items[0].title = "renamed"  # a renamed group keeps its id: not a regroup
+    assert (live.change(s, now)["regroup"], live.change(s, now)["reorder"]) == (1, 0)
+    s.windows[0].items[0].tabs.reverse()  # [2, 4, 3]: one more tab out of order
+    assert live.change(s, now)["reorder"] == 1
 
 
 def _run(argv):
