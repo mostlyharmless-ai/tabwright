@@ -96,6 +96,14 @@ class Tree(QTreeWidget):
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.win.context_menu)
+        self.dragging = False
+
+    def startDrag(self, actions):
+        self.dragging = True  # QDrag.exec runs its own event loop, holding nodes of this tree
+        try:
+            super().startDrag(actions)
+        finally:
+            self.dragging = False
 
     def dropEvent(self, event):
         target_item = self.itemAt(event.position().toPoint())
@@ -388,9 +396,10 @@ class MainWindow(QMainWindow):
             s = model.from_dict(msg["session"])
             if not isinstance(s, Session):
                 raise ValueError(f"stage needs a session, got a {type(s).__name__.lower()}")
-            if QApplication.activeModalWidget():
-                # an Apply confirmation applies self.session once answered: never swap it underneath
-                raise ValueError("the GUI is waiting on a dialog; stage again once the human has answered it")
+            if QApplication.activeModalWidget() or QApplication.activePopupWidget() or self.tree.dragging:
+                # A dialog, menu or drag runs its own event loop and acts on the current tree once
+                # answered (an Apply confirmation applies it): never swap the tree underneath one.
+                raise ValueError("the GUI is busy with a dialog, menu or drag; stage again once it is done")
             prev = self.session
             try:
                 self.set_session(s, "staged by agent")

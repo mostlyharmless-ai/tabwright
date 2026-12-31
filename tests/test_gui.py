@@ -176,16 +176,25 @@ def test_agent_port_get_stage_and_undo(app, tmp_path):
     w.port.close()
 
 
-def test_agent_port_refuses_to_stage_under_a_dialog(app, monkeypatch):
+def test_agent_port_refuses_to_stage_under_a_dialog_menu_or_drag(app, monkeypatch):
     from tabwright import gui
 
     w = MainWindow()
     before = sample()
     w.set_session(before, "test")
-    monkeypatch.setattr(gui.QApplication, "activeModalWidget", staticmethod(lambda: w))
-    with pytest.raises(ValueError, match="waiting on a dialog"):
-        w.port_handle({"op": "stage", "session": model.to_dict(sample())})
+    stage = {"op": "stage", "session": model.to_dict(sample())}
+    for name in ("activeModalWidget", "activePopupWidget"):  # a dialog, then a context menu
+        with monkeypatch.context() as m:
+            m.setattr(gui.QApplication, name, staticmethod(lambda: w))
+            with pytest.raises(ValueError, match="busy with a dialog, menu or drag"):
+                w.port_handle(stage)
+    w.tree.dragging = True
+    with pytest.raises(ValueError, match="busy"):
+        w.port_handle(stage)
+    w.tree.dragging = False
     assert w.session is before and not w.staged_before
+    w.port_handle(stage)  # and once all is answered, it stages
+    assert w.session is not before and w.staged_before == [before]
 
 
 def test_agent_port_leaves_a_running_gui_alone(app, tmp_path):
