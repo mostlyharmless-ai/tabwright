@@ -441,3 +441,31 @@ def test_recent_keeps_a_background_tabs_group_and_sees_replacements(tmp_path, mo
     assert [(r["url"], r["group"] and r["group"]["title"]) for r in rows] == [
         ("https://bg.example", "work")
     ]  # B is open again
+
+
+def test_recent_keeps_a_group_by_name_across_browser_sessions(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    restart = sync(now - 2000 * S, active=2)
+    restart["groups"] = [{"group": 7, "title": "shopping", "color": "red"}]  # a new session reuses id 7
+    restart["tabs"] = [x for x in restart["tabs"] if x["tab"] != 1]  # A stays closed
+    for e in [
+        sync(now - 3600 * S, active=2),  # A open in work (id 7)
+        {"t": now - 3000 * S, "ev": "close", "tab": 1},
+        restart,
+        {
+            "t": now - 1500 * S,
+            "ev": "url",
+            "tab": 5,
+            "win": 1,
+            "url": "https://a.example/x",
+            "title": "A",
+            "group": -1,
+        },
+        {"t": now - 1000 * S, "ev": "close", "tab": 5},  # reopened loose and closed again
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    assert rows[0]["url"] == "https://a.example/x" and rows[0]["group"]["title"] == "work"

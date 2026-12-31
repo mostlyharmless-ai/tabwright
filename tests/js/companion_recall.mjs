@@ -115,6 +115,16 @@ await chrome.tabs.onUpdated.fire(13, { url: "https://a.example/" }, { ...restore
 await tick();
 check("a tab that arrived showing a page is not homed, even on its next page", !grouped.some(([t]) => t === 13));
 
+// a page closed in work, reopened, then moved to reading in window 2: a fresh copy there joins reading
+const j = tab(30, 2, "https://j.example/", 9, "Juliet");
+tabs.push(j);
+await chrome.tabs.onUpdated.fire(30, { groupId: 9 }, { ...j });
+await fresh(31, 2, "https://j.example/");
+check("homing follows the group a page is in now, not an older closed record", grouped.some(([t, g]) => t === 31 && g === 9));
+groups.push({ id: 40, windowId: 9, title: "reading", color: "red" }); // a private window's group of the same title
+wins.push({ id: 9, focused: false, incognito: true });
+await chrome.windows.onCreated.fire({ id: 9, incognito: true });
+
 await port.onMessage.fire({ id: 1, op: "open", windows: [] }); // a companion write...
 await fresh(12, 1, "https://a.example/"); // ...during which a tab appears
 check("a tab made while the companion writes is not homed", !grouped.some(([t]) => t === 12));

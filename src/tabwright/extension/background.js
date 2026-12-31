@@ -551,7 +551,9 @@ chrome.tabs.onReplaced.addListener(async (added, removed) => {
   const t = await chrome.tabs.get(added).catch(() => null);
   if (t) remember(t);
 });
-const lastGroup = async (url) => (await closedReady, closed.find((c) => page(c.url) === page(url))?.group);
+// the group a page last occupied: while it has been open this session, else when it last closed
+const lastGroup = async (url) =>
+  groupInfo.get(pageGroup.get(page(url))) || (await closedReady, closed.find((c) => page(c.url) === page(url))?.group);
 async function home(t, url) {
   if (grouped(t.groupId)) return; // opened inside a group: it stays
   const g = await lastGroup(url);
@@ -602,7 +604,10 @@ chrome.omnibox.onInputEntered.addListener(async (text) => {
   }
   // reopen where its group is: the one window holding a group of that title, else this window
   const g = await lastGroup(url);
-  const homes = g && g.title ? (await chrome.tabGroups.query({})).filter((x) => x.title === g.title) : [];
+  await privateReady;
+  const homes = g && g.title
+    ? (await chrome.tabGroups.query({})).filter((x) => x.title === g.title && !privateWins.has(x.windowId))
+    : [];
   const winIds = [...new Set(homes.map((x) => x.windowId))];
   const windowId = winIds.length === 1 ? winIds[0] : (await chrome.windows.getLastFocused()).id;
   const t = await chrome.tabs.create({ url, windowId, active: true });

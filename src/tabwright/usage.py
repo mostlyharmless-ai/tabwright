@@ -128,7 +128,9 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             p.group = {"title": g["title"], "color": g["color"]}
         return p
 
-    page_group: dict[str, int] = {}  # page -> id of the group it was last seen in while open
+    # page -> the group it was last seen in while open: an id within this browser session, frozen
+    # to {title, color} at each sync, since ids mean nothing across sessions
+    page_group: dict[str, int | dict] = {}
 
     def note_group(tab: int) -> None:
         info = tabs.get(tab, {})
@@ -167,6 +169,12 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         ev = e.get("ev")
         if ev == "sync":
             end(t)  # a sync follows a gap (a restart, a reconnect): count up to it, capped
+            for k, v in list(page_group.items()):
+                if isinstance(v, int):
+                    if g := groups.get(v):
+                        page_group[k] = {"title": g["title"], "color": g["color"]}
+                    else:
+                        del page_group[k]
             tabs = {x["tab"]: x for x in e.get("tabs", [])}
             reopen(x.get("url") for x in tabs.values())
             for tab in tabs:
@@ -221,7 +229,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
                 norm(x.get("url") or "") == p.url for k, x in tabs.items() if k != e["tab"]
             ):
                 p.closed = t  # only when no other tab still shows it
-                if g := groups.get(page_group.get(p.url)):  # the group the page last occupied
+                v = page_group.get(p.url)  # the group the page last occupied
+                if g := (groups.get(v) if isinstance(v, int) else v):
                     p.group = {"title": g["title"], "color": g["color"]}
             tabs.pop(e["tab"], None)
             active = {w: a for w, a in active.items() if a != e["tab"]}
