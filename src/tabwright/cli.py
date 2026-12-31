@@ -483,13 +483,13 @@ def cmd_recent(a):
     q = (a.text or "").casefold()
     pages = usage.fold(usage.events(live.key(a.browser, a.data_dir)), now)
     rows = sorted(
-        (p for p in pages.values() if p.closed and (q in p.url.casefold() or q in p.title.casefold())),
+        (p for p in pages.values() if p.closed and (q in p.address.casefold() or q in p.title.casefold())),
         key=lambda p: -p.closed,
     )[: a.limit]
     if a.json:
         print(
             json.dumps(
-                [{"url": p.url, "title": p.title, "group": p.group, "closed": p.closed} for p in rows],
+                [{"url": p.address, "title": p.title, "group": p.group, "closed": p.closed} for p in rows],
                 indent=2,
                 ensure_ascii=False,
             )
@@ -497,7 +497,7 @@ def cmd_recent(a):
         return
     for p in rows:
         g = f"[{p.group['title']}]" if p.group else "(loose)"
-        print(f"{tools.ago(p.closed, now):>9}  {g}  {p.title[:60]} | {p.url[:90]}")
+        print(f"{tools.ago(p.closed, now):>9}  {g}  {p.title[:60]} | {p.address[:90]}")
 
 
 def cmd_tools(a):

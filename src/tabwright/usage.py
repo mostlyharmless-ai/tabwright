@@ -94,7 +94,7 @@ def norm(url: str) -> str:
 
 @dataclass
 class Page:
-    url: str
+    url: str  # the key, from norm(): not always an address that reopens the page
     title: str = ""
     last_used: int | None = None  # ms since epoch
     uses: int = 0  # times it became the page looked at
@@ -103,6 +103,7 @@ class Page:
     group: dict | None = None  # {title, color} of the group it was last in; None if never in one
     closed: int | None = None  # when its last tab closed; None if it is open at the end of the log
     extra: dict = field(default_factory=dict)
+    address: str = ""  # the last full address it was seen at: the one to reopen
 
 
 def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
@@ -124,6 +125,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         key = norm(info["url"])
         p = pages.setdefault(key, Page(key))
         p.title = info.get("title") or p.title
+        p.address = info["url"]
         if g := groups.get(info.get("group", -1)):  # loose keeps the group it last occupied
             p.group = {"title": g["title"], "color": g["color"]}
         return p

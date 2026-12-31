@@ -501,3 +501,18 @@ def test_recent_keeps_a_page_reopened_then_navigated_away_from(tmp_path, monkeyp
     cli.main(["recent", "--json"])
     rows = json.loads(capsys.readouterr().out)
     assert [r["url"] for r in rows] == ["https://a.example/x"]  # not open any more: still recent
+
+
+def test_recent_gives_the_address_that_reopens_the_page(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    route = "https://www.docs.example/#/documents/123"
+    for e in [
+        sync(now - 3600 * S, active=2),
+        {"t": now - 3000 * S, "ev": "url", "tab": 5, "win": 1, "url": route, "title": "Doc", "group": -1},
+        {"t": now - 2000 * S, "ev": "close", "tab": 5},
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "documents", "--json"])
+    assert [r["url"] for r in json.loads(capsys.readouterr().out)] == [route]
