@@ -21,7 +21,9 @@ Events, each with ``t`` (ms since epoch) and ``ev``:
   ``url`` titled ``title`` in window ``win``, group ``group``
 
 A page is looked at while its tab is the active tab of the focused window and the user is
-not idle. Pages are keyed by URL without its fragment, trailing slash or ``utm_*`` query
+not idle. A page's score counts each look as a minute plus its length, halved for every
+``HALF_LIFE_DAYS`` since: a page looked at for four minutes today scores 5, and one looked at
+for four minutes four weeks ago scores 1.25. Pages are keyed by URL without its fragment, trailing slash or ``utm_*`` query
 parameters, since a tab's id changes across restarts and a page's address does not.
 """
 
@@ -38,6 +40,17 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 # shortcut: one look counts at most an hour, in case a lost idle event left a tab "looked at"
 # while the user was away; replace with a host-side heartbeat if focus times look inflated
 CAP_MS = 3600_000
+HALF_LIFE_DAYS = 14
+LOOK_CREDIT_MS = 60_000  # a glance still counts a minute: a reference tab is used, if briefly
+
+
+def decay(at_ms: int, now_ms: int) -> float:
+    """The weight of something that happened at ``at_ms``: 1 now, halved every HALF_LIFE_DAYS."""
+    return 0.5 ** (max(0, now_ms - at_ms) / (HALF_LIFE_DAYS * 86400_000))
+
+
+def look_score(at_ms: int, looked_ms: int, now_ms: int) -> float:
+    return (LOOK_CREDIT_MS + looked_ms) / 60_000 * decay(at_ms, now_ms)
 
 
 def log_dir() -> Path:
@@ -53,6 +66,11 @@ def append(key: str, event: dict) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     with os.fdopen(fd, "a") as f:
         f.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+
+def since(key: str) -> int | None:
+    """When the log for ``key`` begins (ms since epoch), or None when there is none."""
+    return next((e["t"] for e in events(key) if "t" in e), None)
 
 
 def events(key: str) -> Iterator[dict]:
@@ -81,12 +99,14 @@ class Page:
     last_used: int | None = None  # ms since epoch
     uses: int = 0  # times it became the page looked at
     focus_ms: int = 0  # time spent looking at it
+    score: float = 0.0  # see the module doc
     group: dict | None = None  # {title, color} of the group it was last in, None when loose
     extra: dict = field(default_factory=dict)
 
 
 def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
     """Per page (keyed by ``norm``): when it was last used, how often, and for how long."""
+    now = now_ms or int(time.time() * 1000)
     pages: dict[str, Page] = {}
     tabs: dict[int, dict] = {}  # tab id -> {url, title, group}
     groups: dict[int, dict] = {}  # group id -> {title, color}
@@ -114,6 +134,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             looked = min(at - cur[1], CAP_MS)
             p.focus_ms += looked
             p.last_used = cur[1] + looked
+            p.score += look_score(cur[1], looked, now)
         cur = None
 
     def settle(at: int) -> None:
@@ -175,5 +196,5 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             active = {w: a for w, a in active.items() if a != e["tab"]}
         settle(t)
     if cur:  # still being looked at: count up to now
-        end(now_ms or int(time.time() * 1000))
+        end(now)
     return pages

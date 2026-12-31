@@ -113,7 +113,7 @@ def find_tabs(node: Node, text: str = "", session: Session | None = None, **_) -
     return {"matches": matches, "count": len(matches), "text": "".join(line + "\n" for line in lines)}
 
 
-def _ago(ms: int | None, now_ms: int) -> str:
+def ago(ms: int | None, now_ms: int) -> str:
     if not ms:
         return "never"
     s = (now_ms - ms) // 1000
@@ -123,46 +123,139 @@ def _ago(ms: int | None, now_ms: int) -> str:
     return "now"
 
 
-@tool("usage", ("session", "window", "group"))
-def usage_report(node: Node, session: Session | None = None, now_ms: int | None = None, **_) -> Report:
-    """Report when each tab was last looked at, how often, and for how long, oldest first."""
-    import time
-
+def usage_rows(node: Node, session: Session | None, now_ms: int) -> tuple[list[dict], str]:
+    """Per tab in ``node``: its usage, from the log of the session's profile and the browser's
+    own lastAccessed; with the tab (``node``) and its container (``parent``) for transforms."""
     from tabwright import usage
 
     whole = session or node
     if not isinstance(whole, Session):
         raise SystemExit("usage: paths need the session the scope belongs to")
-    now_ms = now_ms or int(time.time() * 1000)
     key = whole.extra.get("usage_key") or whole.browser or "brave"
     pages = usage.fold(usage.events(key), now_ms)
     inside, rows, group = {id(t) for t in tabs_of(node)}, [], None
     for path, n in model.walk(whole):
         if isinstance(n, Group):
             group = n
+        elif isinstance(n, Window):
+            window = n
         elif id(n) in inside:
             p = pages.get(usage.norm(n.url))
             seen = n.extra.get("lastAccessed")  # the browser's own record, from a live snapshot
-            last = max(filter(None, [p and p.last_used, seen and int(seen)]), default=None)
+            seen = int(seen) if seen else None
+            last = max(filter(None, [p and p.last_used, seen]), default=None)
+            score = p.score if p else 0.0
+            if seen and seen > ((p.last_used or 0) if p else 0):
+                score += usage.look_score(seen, 0, now_ms)  # a look the log did not see
+            inner = path.count("/") == 2
             rows.append(
                 {
                     "path": path,
-                    "group": group.title if path.count("/") == 2 else None,
+                    "group": group.title if inner else None,
                     "title": n.title,
                     "url": n.url,
                     "last_used": last,
                     "uses": p.uses if p else 0,
                     "focus_s": (p.focus_ms // 1000) if p else 0,
+                    "score": round(score, 2),
+                    "node": n,
+                    "window": window,
+                    "parent": group if inner else window,
                 }
             )
     rows.sort(key=lambda r: r["last_used"] or 0)
+    return rows, key
+
+
+def _usage_text(rows: list[dict], now_ms: int) -> str:
     lines = [
-        f"{_ago(r['last_used'], now_ms):>9}  {r['uses']:>4}x {r['focus_s'] // 60:>5}m  {r['path']}  "
-        f"{'[' + r['group'] + ']' if r['group'] is not None else '(loose)'}  {r['title'][:50]} | {r['url'][:70]}"
+        f"{ago(r['last_used'], now_ms):>9}  {r['uses']:>4}x {r['focus_s'] // 60:>5}m {r['score']:>6.2f}  "
+        f"{r['path']}  {'[' + r['group'] + ']' if r['group'] is not None else '(loose)'}  "
+        f"{r['title'][:50]} | {r['url'][:70]}"
         for r in rows
     ]
-    head = f"{'last used':>9}  {'uses':>5} {'focus':>6}  path\n" if rows else ""
-    return {"tabs": rows, "count": len(rows), "log": key, "text": head + "".join(x + "\n" for x in lines)}
+    head = f"{'last used':>9}  {'uses':>5} {'focus':>6} {'score':>6}  path\n" if rows else ""
+    return head + "".join(x + "\n" for x in lines)
+
+
+def _public(r: dict) -> dict:
+    return {k: v for k, v in r.items() if k not in ("node", "window", "parent")}
+
+
+def now_ms() -> int:
+    import time
+
+    return int(time.time() * 1000)
+
+
+@tool("usage", ("session", "window", "group"))
+def usage_report(node: Node, session: Session | None = None, **_) -> Report:
+    """Report when each tab was last looked at, how often, for how long, and its score, oldest first."""
+    now = now_ms()
+    rows, key = usage_rows(node, session, now)
+    return {
+        "tabs": [_public(r) for r in rows],
+        "count": len(rows),
+        "log": key,
+        "text": _usage_text(rows, now),
+    }
+
+
+@tool(
+    "cull",
+    ("session", "window", "group"),
+    transform=True,
+    options={
+        "--days": {"type": int, "default": 30, "help": "unused for at least this many days (default 30)"},
+        "--min-score": {
+            "type": float,
+            "default": 1.0,
+            "help": "and scoring below this (default 1: about one recent look; see `usage`)",
+        },
+        "--keep": {"default": "", "help": "comma-separated group titles never culled"},
+    },
+)
+def cull(
+    node: Node, session: Session | None = None, days: int = 30, min_score: float = 1.0, keep: str = "", **_
+) -> Report:
+    """Close tabs unused for --days that score under --min-score; never pinned or active tabs, never a window's last."""
+    from tabwright import usage
+
+    now = now_ms()
+    rows, key = usage_rows(node, session, now)
+    kept_groups = {k.strip().casefold() for k in (keep or "").split(",") if k.strip()}
+    cutoff = now - days * 86400_000
+    begun = usage.since(key)
+    # a tab with no record at all counts as unused only once the log covers --days
+    unknown_ok = begun is not None and begun <= cutoff
+
+    def unused(r):
+        n = r["node"]
+        if n.pinned or n.active or (r["group"] is not None and r["group"].casefold() in kept_groups):
+            return False
+        if r["last_used"] is None:
+            return unknown_ok
+        return r["last_used"] <= cutoff and r["score"] < min_score
+
+    doomed = [r for r in rows if unused(r)]
+    for w in {id(r["window"]): r["window"] for r in doomed}.values():
+        mine = [r for r in doomed if r["window"] is w]
+        if len(mine) == len(w.tabs()):  # never empty a window: keep its most recently used tab
+            doomed.remove(max(mine, key=lambda r: r["last_used"] or 0))
+    gone = {id(r["node"]) for r in doomed}
+    for c in containers(node):
+        c[:] = [it for it in c if id(it) not in gone]
+    for r in doomed:  # a group the cull emptied goes too, whatever the scope
+        g, w = r["parent"], r["window"]
+        if isinstance(g, Group) and not g.tabs and model.contains(w.items, g):
+            w.items[:] = [it for it in w.items if it is not g]
+    return {
+        "closed": [_public(r) for r in doomed],
+        "count": len(doomed),
+        "log": key,
+        "log_since": begun,
+        "text": _usage_text(doomed, now),
+    }
 
 
 @tool("stats", ("session", "window", "group"))

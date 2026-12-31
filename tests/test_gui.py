@@ -252,3 +252,29 @@ def test_a_broken_qtnetwork_costs_the_port_not_the_gui(app, tmp_path, monkeypatc
     assert not w.start_port(tmp_path / "gui.sock") and w.port is None
     assert "QtNetwork failed to load" in w.statusBar().currentMessage()
     assert w.port_label.text() == "agent port off" and "QtNetwork" in w.port_label.toolTip()
+
+
+def test_last_used_column(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))  # an empty usage log
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    w = MainWindow()
+    s = model.Session(
+        browser="brave",
+        windows=[
+            model.Window(
+                items=[
+                    model.Tab(
+                        url="https://a.example", title="A", extra={"lastAccessed": now - 3 * 86400_000}
+                    ),
+                    model.Tab(url="https://b.example", title="B"),
+                ]
+            )
+        ],
+    )
+    w.set_session(s, "test")
+    win = w.tree.topLevelItem(0)
+    a, b = win.child(0), win.child(1)
+    assert (a.text(1), a.text(2)) == ("3d ago", "https://a.example")
+    assert "score 0.86" in a.toolTip(1)
+    assert b.text(1) == "never"

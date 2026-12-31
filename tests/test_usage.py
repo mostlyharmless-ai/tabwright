@@ -240,3 +240,77 @@ def test_companion_reports_usage_in_a_stub_browser():
         timeout=60,
     )
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+DAY = 86400 * S
+
+
+def test_score_counts_a_minute_per_look_plus_its_length_halved_every_two_weeks():
+    now = 100 * DAY
+    assert usage.look_score(now, 4 * 60 * S, now) == 5
+    assert usage.look_score(now - 28 * DAY, 4 * 60 * S, now) == 1.25
+    pages = usage.fold(
+        [sync(now - 28 * DAY, active=1), {"t": now - 28 * DAY + 240 * S, "ev": "window", "win": None}], now
+    )
+    assert pages["https://a.example/x"].score == 1.25
+
+
+def cull_session(now):
+    def tab(name, days_ago=None, **kw):
+        extra = {"lastAccessed": now - days_ago * DAY} if days_ago is not None else {}
+        return model.Tab(url=f"https://{name}.example", title=name, extra=extra, **kw)
+
+    return model.Session(
+        browser="brave",
+        windows=[
+            model.Window(
+                items=[
+                    model.Group(title="work", tabs=[tab("old", 40), tab("recent", 1)]),
+                    tab("untracked"),
+                    tab("pinned", 90, pinned=True),
+                    tab("current", 90, active=True),
+                    model.Group(title="Keepme", tabs=[tab("kept", 90)]),
+                    model.Group(title="stale", tabs=[tab("stale", 50)]),
+                ]
+            ),
+            model.Window(items=[tab("alone", 90), tab("alone2", 80)]),
+        ],
+    )
+
+
+def run_cull(tmp_path, monkeypatch, capsys, log_began_days_ago, *args):
+    now = 1_767_225_600_000
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    usage.append("brave", {"t": now - log_began_days_ago * DAY, "ev": "idle", "state": "active"})
+    f = tmp_path / "s.json"
+    f.write_text(model.dumps(cull_session(now)))
+    cli.main(["cull", "-f", str(f), "--json", *args])
+    out, err = capsys.readouterr()
+    left = [t.title for t in model.loads(out).tabs()]
+    return left, json.loads(err)
+
+
+def test_cull_closes_unused_tabs_and_spares_the_rest(tmp_path, monkeypatch, capsys):
+    left, report = run_cull(tmp_path, monkeypatch, capsys, 60, "--keep", "keepme")
+    assert left == ["recent", "pinned", "current", "kept", "alone2"]
+    assert sorted(r["title"] for r in report["closed"]) == ["alone", "old", "stale", "untracked"]
+    assert all("node" not in r for r in report["closed"])  # the report is plain data
+
+
+def test_cull_removes_the_groups_it_empties_and_keeps_a_window_alive(tmp_path, monkeypatch, capsys):
+    now = 1_767_225_600_000
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    s = cull_session(now)
+    from tabwright import tools
+
+    tools.cull(s.windows[0].items[5], session=s)  # scope: the "stale" group alone
+    assert [it.title for it in s.windows[0].groups()] == ["work", "Keepme"]
+    tools.cull(s.windows[1], session=s)  # both tabs unused: the more recent one stays
+    assert [t.title for t in s.windows[1].tabs()] == ["alone2"]
+
+
+def test_cull_spares_untracked_tabs_while_the_log_is_young(tmp_path, monkeypatch, capsys):
+    left, _ = run_cull(tmp_path, monkeypatch, capsys, 5)
+    assert "untracked" in left and "old" not in left and "kept" not in left  # no --keep: kept goes
