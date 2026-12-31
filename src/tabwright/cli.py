@@ -645,6 +645,7 @@ def main(argv=None) -> None:
     a = build_parser().parse_args(argv)
     try:
         a.fn(a)
+        sys.stdout.flush()  # output still in the buffer would otherwise fail at exit, past this handler
     except KeyError as e:
         raise SystemExit(f"no such node: {e.args[0]}") from None
     except BrokenPipeError:

@@ -281,3 +281,15 @@ def test_a_closed_pipe_exits_quietly(tmp_path):
     p.stdout.close()
     err = p.stderr.read().decode()
     assert p.wait(timeout=30) == 1 and "Traceback" not in err and "BrokenPipe" not in err, err
+
+
+def test_a_pipe_closed_before_small_output_exits_quietly():
+    import subprocess
+    import sys
+
+    # Output that fits in Python's buffer fails only when flushed: at exit, unless main flushes.
+    code = "from tabwright.cli import main; main(['tools'])"
+    p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    p.stdout.close()  # the reader is gone before anything is written
+    err = p.stderr.read().decode()
+    assert p.wait(timeout=30) == 1 and "Traceback" not in err and "BrokenPipe" not in err, err
