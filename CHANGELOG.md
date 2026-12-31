@@ -7,6 +7,11 @@
   **Rename** (or Cancel). The question comes at once when a group dropped on the library pane
   carries a taken title. Merge, offered when both are groups, keeps the library group's
   tabs, order and colour and appends the tabs it lacks. Ctrl+Z undoes any of them. (#34)
+- The report pane under the tree and the four buttons under the library are gone; the tree
+  and the library now fill the window. Report tools open their report in a window of their
+  own, and transforms note what changed in the status bar. **Save as set…** (one node) and
+  **Save session as set…** (empty space) moved to the tree's right-click menu; New set from
+  URLs and Undo were already on the library's, and the library re-reads its folder by itself.
 
 ### Companion extension
 - Tabs that `open` and a live apply create now open **unloaded**: each is discarded as soon
