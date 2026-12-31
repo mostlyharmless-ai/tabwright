@@ -16,7 +16,7 @@ import struct
 import sys
 from pathlib import Path
 
-from tabwright import live
+from tabwright import live, usage
 
 LIMIT = 1_000_000  # Chromium rejects host->extension messages over 1 MB
 
@@ -47,7 +47,7 @@ def write_msg(f, obj) -> None:
     f.flush()
 
 
-def serve(path: Path, inp=None, out=None, log=None, ready=None) -> None:
+def serve(path: Path, inp=None, out=None, log=None, ready=None, usage_key: str | None = None) -> None:
     # Unbuffered so select() on the fd never misses data a buffer already swallowed.
     inp = inp or open(sys.stdin.fileno(), "rb", buffering=0)  # noqa: SIM115
     out = out or sys.stdout.buffer
@@ -74,6 +74,16 @@ def serve(path: Path, inp=None, out=None, log=None, ready=None) -> None:
     log(f"listening on {path}")
     if ready:
         ready.set()
+
+    def unsolicited(msg: dict) -> None:
+        if "usage" in msg and usage_key:  # the companion's tab-usage events
+            try:
+                usage.append(usage_key, msg["usage"])
+            except OSError as e:
+                log(f"usage log write failed: {e!r}")
+        else:
+            log(f"unsolicited from extension: {msg}")
+
     seq = 0
     try:
         while True:
@@ -83,7 +93,7 @@ def serve(path: Path, inp=None, out=None, log=None, ready=None) -> None:
                 if msg is None:
                     log("stdin closed; exiting")
                     return
-                log(f"unsolicited from extension: {msg}")
+                unsolicited(msg)
             if srv in ready:
                 conn, _ = srv.accept()
                 with conn, conn.makefile("rwb") as cf:
@@ -92,7 +102,7 @@ def serve(path: Path, inp=None, out=None, log=None, ready=None) -> None:
                         seq += 1
                         write_msg(out, {**req, "id": seq})
                         while (reply := read_msg(inp)) is not None and reply.get("id") != seq:
-                            log(f"skipping {reply}")
+                            unsolicited(reply)  # a usage event, or a stale reply
                         if reply is None:
                             cf.write(b'{"ok": false, "error": "browser disconnected"}\n')
                             cf.flush()
@@ -136,7 +146,7 @@ def main(argv=None) -> None:
 
         data_dir = a.data_dir or parent_data_dir()
         log(f"browser={a.browser} data_dir={data_dir}")
-        serve(live.socket_path(a.browser, data_dir), log=log)
+        serve(live.socket_path(a.browser, data_dir), log=log, usage_key=live.key(a.browser, data_dir))
 
 
 if __name__ == "__main__":

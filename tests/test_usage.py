@@ -1,0 +1,170 @@
+import json
+import os
+import threading
+
+from tabwright import cli, library, model, native_host, usage
+from tabwright.mcp_server import _parse, _why_not_read
+
+S = 1000  # ms
+
+
+def sync(t, active, focused=1, extra=None):
+    tabs = [
+        {"tab": 1, "win": 1, "url": "https://a.example/x", "title": "A", "group": 7, "active": active == 1},
+        {"tab": 2, "win": 1, "url": "https://b.example/", "title": "B", "group": -1, "active": active == 2},
+    ]
+    for x in tabs:
+        x.update((extra or {}).get(x["tab"], {}))
+    return {
+        "t": t,
+        "ev": "sync",
+        "focused": focused,
+        "tabs": tabs,
+        "groups": [{"group": 7, "title": "work", "color": "blue"}],
+    }
+
+
+def test_looks_are_counted_while_focused_and_not_idle():
+    pages = usage.fold(
+        [
+            sync(0, active=1),
+            {"t": 10 * S, "ev": "focus", "tab": 2, "win": 1},
+            {"t": 20 * S, "ev": "idle", "state": "idle"},  # away: B's look ends
+            {"t": 50 * S, "ev": "idle", "state": "active"},  # back: a new look at B
+            {"t": 55 * S, "ev": "window", "win": None},  # another app focused
+            {"t": 58 * S, "ev": "window", "win": 1},
+            {"t": 60 * S, "ev": "close", "tab": 2},
+        ],
+        now_ms=70 * S,
+    )
+    a, b = pages["https://a.example/x"], pages["https://b.example"]
+    assert (a.uses, a.focus_ms, a.last_used) == (1, 10 * S, 10 * S)
+    assert (b.uses, b.focus_ms, b.last_used) == (3, 10 * S + 5 * S + 2 * S, 60 * S)
+    assert a.group == {"title": "work", "color": "blue"} and b.group is None
+
+
+def test_navigation_is_a_new_look_and_a_title_change_is_not():
+    pages = usage.fold(
+        [
+            sync(0, active=1),
+            {"t": 5 * S, "ev": "url", "tab": 1, "url": "https://a.example/x#top", "title": "(2) A"},
+            {"t": 8 * S, "ev": "url", "tab": 1, "url": "https://c.example/?utm_source=x", "title": "C"},
+        ],
+        now_ms=10 * S,
+    )
+    a, c = pages["https://a.example/x"], pages["https://c.example"]
+    assert (a.uses, a.focus_ms, a.title) == (1, 8 * S, "(2) A")
+    assert (c.uses, c.focus_ms, c.title) == (1, 2 * S, "C")
+
+
+def test_browser_record_and_unreported_tabs():
+    pages = usage.fold(
+        [
+            sync(100 * S, active=1, focused=None, extra={2: {"lastAccessed": 40 * S}}),
+            {"t": 101 * S, "ev": "focus", "tab": 9, "win": 2},  # a private window's tab: never reported
+            {"t": 101 * S, "ev": "window", "win": 2},
+        ],
+        now_ms=200 * S,
+    )
+    assert pages["https://b.example"].last_used == 40 * S and pages["https://b.example"].uses == 0
+    assert list(pages) == ["https://b.example"]  # A: never looked at, no record of the browser's
+
+
+def test_one_look_is_capped():
+    pages = usage.fold([sync(0, active=1)], now_ms=10 * usage.CAP_MS)
+    assert pages["https://a.example/x"].focus_ms == usage.CAP_MS
+
+
+def test_log_is_private_monthly_and_skips_torn_lines(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    usage.append("brave", {"t": 1_767_225_600_000, "ev": "idle", "state": "idle"})  # 2026-01-01 UTC
+    usage.append("brave", {"t": 1_764_547_200_000, "ev": "idle", "state": "active"})  # 2025-12-01
+    usage.append("brave-1234abcd", {"t": 1_764_547_200_000, "ev": "close", "tab": 1})
+    d = tmp_path / "tabwright" / "usage"
+    with open(d / "brave-2026-01.jsonl", "a") as f:
+        f.write('{"t": 1, "ev"')  # a write cut short
+    assert sorted(p.name for p in d.iterdir()) == [
+        "brave-1234abcd-2025-12.jsonl",
+        "brave-2025-12.jsonl",
+        "brave-2026-01.jsonl",
+    ]
+    assert (d / "brave-2026-01.jsonl").stat().st_mode & 0o777 == 0o600
+    assert [e["state"] for e in usage.events("brave")] == ["active", "idle"]
+
+
+def test_host_logs_usage_events_even_mid_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    sock = tmp_path / "t.sock"
+    monkeypatch.setenv("TABWRIGHT_SOCKET", str(sock))
+    r_in, w_in = os.pipe()
+    r_out, w_out = os.pipe()
+    ready = threading.Event()
+    host = threading.Thread(
+        target=native_host.serve,
+        args=(sock, open(r_in, "rb", buffering=0), open(w_out, "wb", buffering=0), None, ready, "brave"),  # noqa: SIM115
+        daemon=True,
+    )
+    host.start()
+
+    def extension():
+        with open(w_in, "wb", buffering=0) as w, open(r_out, "rb", buffering=0) as r:
+            native_host.write_msg(w, {"usage": {"t": 1, "ev": "window", "win": 1}})
+            msg = native_host.read_msg(r)
+            native_host.write_msg(w, {"usage": {"t": 2, "ev": "window", "win": None}})  # before the reply
+            native_host.write_msg(w, {"id": msg["id"], "ok": True, "result": {"pong": 1}})
+
+    ext = threading.Thread(target=extension, daemon=True)
+    ext.start()
+    assert ready.wait(5)
+    from tabwright import live
+
+    assert live.request("ping") == {"pong": 1}
+    ext.join(5)
+    host.join(5)
+    assert [e["win"] for e in usage.events("brave")] == [1, None]
+
+
+def test_usage_command_reports_oldest_first(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    usage.append("brave", sync(now - 3 * 86400 * S, active=1))
+    usage.append("brave", {"t": now - 3 * 86400 * S + 120 * S, "ev": "window", "win": None})
+    s = model.Session(
+        browser="brave",
+        windows=[
+            model.Window(
+                items=[
+                    model.Group(title="work", tabs=[model.Tab(url="https://a.example/x/", title="A")]),
+                    model.Tab(url="https://b.example", title="B", extra={"lastAccessed": now - 3600 * S}),
+                    model.Tab(url="https://new.example", title="N"),
+                ]
+            )
+        ],
+    )
+    f = tmp_path / "s.json"
+    f.write_text(model.dumps(s))
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    cli.main(["usage", "-f", str(f), "--json"])
+    rows = json.loads(capsys.readouterr().out)["tabs"]
+    assert [(r["path"], r["uses"], r["focus_s"], r["group"]) for r in rows] == [
+        ("w0/t2", 0, 0, None),  # never used
+        ("w0/g0/t0", 1, 120, "work"),  # three days ago, for two minutes
+        ("w0/t1", 0, 0, None),  # the browser's own record: an hour ago
+    ]
+    cli.main(["usage", "-f", str(f)])
+    out = capsys.readouterr().out
+    assert "never" in out and "2d ago" in out and "1h ago" in out  # 3 days less 2 minutes, rounded down
+
+
+def test_usage_fields_stay_out_of_sets():
+    t = library.template(
+        model.Session(
+            extra={"usage_key": "brave"},
+            windows=[model.Window(items=[model.Tab(url="u", extra={"lastAccessed": 1})])],
+        )
+    )
+    assert t.extra == {} and t.windows[0].items[0].extra == {}
+
+
+def test_mcp_run_may_read_usage():
+    assert _why_not_read(_parse(["usage", "--live", "group:work"])) is None

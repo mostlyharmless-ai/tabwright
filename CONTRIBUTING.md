@@ -32,6 +32,7 @@ browsers cache the service worker.
 | `src/tabwright/cli.py` | argparse front end; tools become subcommands automatically |
 | `src/tabwright/gui.py` | PySide6 desktop GUI |
 | `src/tabwright/gui_library.py` | the GUI's library pane: a view over the set files |
+| `src/tabwright/usage.py` | the usage log: appended by the native host, read by the `usage` tool |
 | `src/tabwright/gui_port.py` | the client of the GUI's agent port (`gui get`, `gui stage`); the server is in `gui.py` |
 | `src/tabwright/library.py` | named sets: the one locked write path every writer uses |
 | `src/tabwright/live.py`, `native_host.py`, `extension/` | the live bridge |

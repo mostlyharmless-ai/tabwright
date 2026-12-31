@@ -20,7 +20,17 @@ def library_dir() -> Path:
 # What a live snapshot puts in `extra`. A named set is a template: with these kept, deploying it
 # would move the still-open tabs they name instead of opening copies, and a stale `seen` list
 # would let a push close tabs it never saw.
-LIVE_KEYS = {"tabId", "groupId", "windowId", "focused", "seen", "live", "reconcile"}
+LIVE_KEYS = {
+    "tabId",
+    "groupId",
+    "windowId",
+    "focused",
+    "seen",
+    "live",
+    "reconcile",
+    "lastAccessed",
+    "usage_key",
+}
 
 
 def template(node: model.Node) -> model.Node:

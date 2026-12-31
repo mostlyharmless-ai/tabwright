@@ -113,6 +113,58 @@ def find_tabs(node: Node, text: str = "", session: Session | None = None, **_) -
     return {"matches": matches, "count": len(matches), "text": "".join(line + "\n" for line in lines)}
 
 
+def _ago(ms: int | None, now_ms: int) -> str:
+    if not ms:
+        return "never"
+    s = (now_ms - ms) // 1000
+    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
+        if s >= n:
+            return f"{s // n}{unit} ago"
+    return "now"
+
+
+@tool("usage", ("session", "window", "group"))
+def usage_report(node: Node, session: Session | None = None, now_ms: int | None = None, **_) -> Report:
+    """Report when each tab was last looked at, how often, and for how long, oldest first."""
+    import time
+
+    from tabwright import usage
+
+    whole = session or node
+    if not isinstance(whole, Session):
+        raise SystemExit("usage: paths need the session the scope belongs to")
+    now_ms = now_ms or int(time.time() * 1000)
+    key = whole.extra.get("usage_key") or whole.browser or "brave"
+    pages = usage.fold(usage.events(key), now_ms)
+    inside, rows, group = {id(t) for t in tabs_of(node)}, [], None
+    for path, n in model.walk(whole):
+        if isinstance(n, Group):
+            group = n
+        elif id(n) in inside:
+            p = pages.get(usage.norm(n.url))
+            seen = n.extra.get("lastAccessed")  # the browser's own record, from a live snapshot
+            last = max(filter(None, [p and p.last_used, seen and int(seen)]), default=None)
+            rows.append(
+                {
+                    "path": path,
+                    "group": group.title if path.count("/") == 2 else None,
+                    "title": n.title,
+                    "url": n.url,
+                    "last_used": last,
+                    "uses": p.uses if p else 0,
+                    "focus_s": (p.focus_ms // 1000) if p else 0,
+                }
+            )
+    rows.sort(key=lambda r: r["last_used"] or 0)
+    lines = [
+        f"{_ago(r['last_used'], now_ms):>9}  {r['uses']:>4}x {r['focus_s'] // 60:>5}m  {r['path']}  "
+        f"{'[' + r['group'] + ']' if r['group'] is not None else '(loose)'}  {r['title'][:50]} | {r['url'][:70]}"
+        for r in rows
+    ]
+    head = f"{'last used':>9}  {'uses':>5} {'focus':>6}  path\n" if rows else ""
+    return {"tabs": rows, "count": len(rows), "log": key, "text": head + "".join(x + "\n" for x in lines)}
+
+
 @tool("stats", ("session", "window", "group"))
 def stats(node: Node, **_) -> Report:
     """Count tabs per domain, plus totals."""

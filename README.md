@@ -50,6 +50,7 @@ process control are not yet ported elsewhere.
 |---|---|
 | see every window and tab group of a running browser | `tabwright list --live` |
 | find which window and group a page is open in | `tabwright find --live github.com/acme` |
+| see which tabs you haven't looked at in weeks | `tabwright usage --live` |
 | export a tab group's URLs, or a window as Markdown | `tabwright export --live group:reading --format urls` |
 | remove duplicate tabs, safely | `tabwright dedupe --live --dry-run`, then `--apply` |
 | save a tab group to reuse later | `tabwright save reading --live group:reading` |
@@ -121,6 +122,7 @@ session) and refuses scopes it does not apply to. `tabwright tools` lists them.
 | `find TEXT` | report | session, window, group |
 | `find-duplicates` | report | session, window, group |
 | `stats` | report | session, window, group |
+| `usage` | report | session, window, group |
 | `export --format md\|urls` | report | session, window, group, tab |
 | `check-urls --timeout --workers` | report | session, window, group, tab |
 | `dedupe` | transform | session, window, group |
@@ -134,6 +136,7 @@ session) and refuses scopes it does not apply to. `tabwright tools` lists them.
 tabwright find docs.python.org --json           # path, window, group, title, url per match
 tabwright export group:reading --format urls    # a group's URLs, by its title
 tabwright find-duplicates w2 --json
+tabwright usage --live group:reading      # when each tab was last looked at, oldest first
 tabwright dedupe w2 --dry-run                   # shows what would change, writes nothing
 tabwright check-urls w0/g3                      # dead and redirected URLs in one group
 tabwright export w1 > vercel-tabs.md
@@ -220,8 +223,8 @@ tabwright live extensions
 tabwright live extension <id> --disable
 ```
 
-The extension (`src/tabwright/extension`, MV3, permissions `tabs tabGroups management
-nativeMessaging`) connects to the native messaging host `tabwright.native_host`, which
+The extension (`src/tabwright/extension`, MV3, permissions `tabs tabGroups idle
+management nativeMessaging`) connects to the native messaging host `tabwright.native_host`, which
 the browser launches. The host listens on `$XDG_RUNTIME_DIR/tabwright/<browser>.sock`
 and relays one JSON request per connection. Reconcile rules on apply: tabs and windows
 carrying ids in `extra` are reused and tabs are moved, never reloaded; a group carrying the
@@ -247,6 +250,22 @@ browser's extensions page; `tabwright live status` says so while an older script
 running (a browser restart alone may not replace it). In the GUI, "Load (bridge)" and "Apply
 (bridge)" use the same path, and the running indicator shows "+ bridge" when the socket
 is up.
+
+### Usage log
+
+The companion also reports what you look at: which tab is active in the focused window,
+while you are not idle (five minutes without input), along with page loads, group changes
+and closes. The host appends these events to `$XDG_DATA_HOME/tabwright/usage/<browser>-YYYY-MM.jsonl`,
+one file a month, readable by you only. Nothing leaves the computer, and private windows are
+not logged. `tabwright usage` reads the log and reports each tab in scope: when it was last
+looked at, how many times, and for how long, oldest first. A live snapshot also carries the
+browser's own last-active time for each tab, so tabs from before the log began have a date
+too. Sets never keep either.
+
+```sh
+tabwright usage --live                 # every open tab, least recently used first
+tabwright usage --live w0 --json       # path, group, title, url, last_used (ms), uses, focus_s
+```
 
 Chromium reads host manifests from the browser's default user data dir even when it
 runs on `--user-data-dir`; the host finds the actual data dir from its parent process,

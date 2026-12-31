@@ -1,0 +1,165 @@
+"""Tab usage: the companion's event log, and what it says about each page.
+
+The companion reports what the user looks at; the native host appends each report as one JSON
+line to ``$XDG_DATA_HOME/tabwright/usage/<key>-YYYY-MM.jsonl`` (``key`` as for the host's
+socket, so a scratch profile keeps its own log). The log stays on this machine, readable by
+the user only.
+
+Events, each with ``t`` (ms since epoch) and ``ev``:
+
+- ``sync``: the whole state on each connection: ``tabs`` ([{tab, win, url, title, group,
+  active, lastAccessed}]), ``groups`` ([{group, title, color}]) and the ``focused`` window
+- ``focus``: ``tab`` became active in window ``win``
+- ``window``: window ``win`` gained focus (``null``: none of the browser's)
+- ``idle``: ``state`` is active, idle or locked
+- ``url``: tab ``tab`` (window ``win``, group ``group``) shows ``url`` titled ``title``
+- ``group``: tab ``tab`` moved to group ``group`` (-1: none)
+- ``groupinfo``: group ``group`` is titled ``title`` in ``color``
+- ``close``: tab ``tab`` closed
+
+A page is looked at while its tab is the active tab of the focused window and the user is
+not idle. Pages are keyed by URL without its fragment, trailing slash or ``utm_*`` query
+parameters, since a tab's id changes across restarts and a page's address does not.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+# shortcut: one look counts at most an hour, in case a lost idle event left a tab "looked at"
+# while the user was away; replace with a host-side heartbeat if focus times look inflated
+CAP_MS = 3600_000
+
+
+def log_dir() -> Path:
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "tabwright" / "usage"
+
+
+def append(key: str, event: dict) -> None:
+    """Append one event to this month's log for ``key``, creating it readable by the user only."""
+    d = log_dir()
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    when = time.gmtime((event.get("t") or time.time() * 1000) / 1000)
+    path = d / f"{key}-{when.tm_year:04d}-{when.tm_mon:02d}.jsonl"
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "a") as f:
+        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+
+def events(key: str) -> Iterator[dict]:
+    """Every logged event for ``key``, oldest month first; a line that does not parse is skipped."""
+    for path in sorted(log_dir().glob(f"{key}-[0-9][0-9][0-9][0-9]-[0-9][0-9].jsonl")):
+        with open(path) as f:
+            for line in f:
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue  # a line cut short by a crash mid-write
+
+
+def norm(url: str) -> str:
+    """The page a URL shows: no fragment, trailing slash or utm_* parameters; host lower-cased."""
+    s = urlsplit(url)
+    q = [(k, v) for k, v in parse_qsl(s.query, keep_blank_values=True) if not k.startswith("utm_")]
+    host = s.netloc.lower().removeprefix("www.")
+    return f"{s.scheme}://{host}{s.path.rstrip('/')}" + (f"?{urlencode(q)}" if q else "")
+
+
+@dataclass
+class Page:
+    url: str
+    title: str = ""
+    last_used: int | None = None  # ms since epoch
+    uses: int = 0  # times it became the page looked at
+    focus_ms: int = 0  # time spent looking at it
+    group: dict | None = None  # {title, color} of the group it was last in, None when loose
+    extra: dict = field(default_factory=dict)
+
+
+def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
+    """Per page (keyed by ``norm``): when it was last used, how often, and for how long."""
+    pages: dict[str, Page] = {}
+    tabs: dict[int, dict] = {}  # tab id -> {url, title, group}
+    groups: dict[int, dict] = {}  # group id -> {title, color}
+    active: dict[int, int] = {}  # window id -> its active tab
+    focused: int | None = None
+    idle = False
+    cur: tuple[int, int] | None = None  # (tab looked at, since when)
+    t = 0
+
+    def page(tab: int) -> Page | None:
+        info = tabs.get(tab)
+        if not info or not info.get("url"):
+            return None  # never reported: a private window's tab, or one from before a sync
+        key = norm(info["url"])
+        p = pages.setdefault(key, Page(key))
+        p.title = info.get("title") or p.title
+        g = groups.get(info.get("group", -1))
+        p.group = {"title": g["title"], "color": g["color"]} if g else None
+        return p
+
+    def end(at: int) -> None:
+        """Count the current look up to ``at`` and stop it."""
+        nonlocal cur
+        if cur and (p := page(cur[0])):
+            p.focus_ms += min(at - cur[1], CAP_MS)
+            p.last_used = at
+        cur = None
+
+    def settle(at: int) -> None:
+        """Start or end a look when what the user looks at has changed."""
+        nonlocal cur
+        looked = active.get(focused) if focused is not None and not idle else None
+        if cur and cur[0] == looked:
+            return
+        end(at)
+        if looked is not None and (p := page(looked)):
+            p.uses += 1
+            p.last_used = at
+            cur = (looked, at)
+
+    for e in evs:
+        t = e.get("t", t)
+        ev = e.get("ev")
+        if ev == "sync":
+            end(t)  # a sync follows a gap (a restart, a reconnect): count up to it, capped
+            tabs = {x["tab"]: x for x in e.get("tabs", [])}
+            groups = {g["group"]: g for g in e.get("groups", [])}
+            active = {x["win"]: x["tab"] for x in e.get("tabs", []) if x.get("active")}
+            focused, idle = e.get("focused"), False
+            for x in e.get("tabs", []):
+                if (seen := x.get("lastAccessed")) and (p := page(x["tab"])):
+                    p.last_used = max(p.last_used or 0, int(seen))
+        elif ev == "focus":
+            active[e["win"]] = e["tab"]
+        elif ev == "window":
+            focused = e.get("win")
+        elif ev == "idle":
+            idle = e.get("state") != "active"
+        elif ev == "url":
+            old = tabs.get(e["tab"], {}).get("url")
+            if cur and cur[0] == e["tab"] and "url" in e and (not old or norm(old) != norm(e["url"])):
+                end(t)  # the page looked at changed: settle() starts a look at the new one
+            tabs[e["tab"]] = {
+                **tabs.get(e["tab"], {}),
+                **{k: e[k] for k in ("url", "title", "group") if k in e},
+            }
+        elif ev == "group":
+            tabs.setdefault(e["tab"], {})["group"] = e.get("group", -1)
+        elif ev == "groupinfo":
+            groups[e["group"]] = {"title": e.get("title", ""), "color": e.get("color", "grey")}
+        elif ev == "close":
+            if cur and cur[0] == e["tab"]:
+                end(t)
+            tabs.pop(e["tab"], None)
+            active = {w: a for w, a in active.items() if a != e["tab"]}
+        settle(t)
+    if cur:  # still being looked at: count up to now
+        end(now_ms or int(time.time() * 1000))
+    return pages

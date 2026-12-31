@@ -25,10 +25,60 @@ function connect() {
     setTimeout(connect, 2000);
   });
   port.postMessage({ hello: chrome.runtime.id, version: chrome.runtime.getManifest().version });
+  sync().catch(() => {});
 }
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
 connect();
+
+// Usage: what the user looks at, reported to the host, which keeps the log (tabwright/usage.py).
+// Private windows are left out. shortcut: events wait in memory while the host is away and are
+// lost if the browser stops the worker meanwhile; the sync on the next connection restores the
+// state, so only the looks in that gap go uncounted. Move the queue to storage.session if it bites.
+const pending = [];
+function report(ev) {
+  pending.push({ t: Date.now(), ...ev });
+  if (pending.length > 10000) pending.shift();
+  try {
+    while (port && pending.length) {
+      port.postMessage({ usage: pending[0] });
+      pending.shift();
+    }
+  } catch (e) {
+    // the port went away: the rest waits for the next connection
+  }
+}
+async function sync() {
+  const tabs = (await chrome.tabs.query({ windowType: "normal" })).filter((t) => !t.incognito);
+  const wins = new Set(tabs.map((t) => t.windowId));
+  const focused = (await chrome.windows.getAll({ windowTypes: ["normal"] })).find((w) => w.focused && !w.incognito);
+  report({
+    ev: "sync", focused: focused ? focused.id : null,
+    tabs: tabs.map((t) => ({
+      tab: t.id, win: t.windowId, url: t.url || t.pendingUrl || "", title: t.title || "", group: t.groupId,
+      active: t.active, lastAccessed: t.lastAccessed,
+    })),
+    groups: (await chrome.tabGroups.query({})).filter((g) => wins.has(g.windowId))
+      .map((g) => ({ group: g.id, title: g.title || "", color: g.color })),
+  });
+}
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => report({ ev: "focus", tab: tabId, win: windowId }));
+chrome.windows.onFocusChanged.addListener((w) => report({ ev: "window", win: w === chrome.windows.WINDOW_ID_NONE ? null : w }));
+chrome.idle.setDetectionInterval(300);
+chrome.idle.onStateChanged.addListener((state) => report({ ev: "idle", state }));
+chrome.tabs.onUpdated.addListener((tabId, info, t) => {
+  if (t.incognito) return;
+  if (info.url !== undefined || info.title !== undefined) {
+    report({ ev: "url", tab: tabId, win: t.windowId, url: t.url || "", title: t.title || "", group: t.groupId });
+  }
+  if (info.groupId !== undefined) report({ ev: "group", tab: tabId, group: info.groupId });
+});
+chrome.tabs.onRemoved.addListener((tabId, { isWindowClosing }) => report({ ev: "close", tab: tabId, closing: isWindowClosing }));
+const groupinfo = (g) => chrome.windows.get(g.windowId).then((w) => {
+  if (!w.incognito) report({ ev: "groupinfo", group: g.id, title: g.title || "", color: g.color });
+}, () => {});
+chrome.tabGroups.onCreated.addListener(groupinfo);
+chrome.tabGroups.onUpdated.addListener(groupinfo);
 
 async function handle(msg) {
   switch (msg.op) {
@@ -78,7 +128,7 @@ async function snapshot() {
     for (const t of w.tabs) {
       const tab = {
         kind: "tab", url: t.pendingUrl || t.url || "", title: t.title || "", pinned: !!t.pinned,
-        active: !!t.active, extra: { tabId: t.id },
+        active: !!t.active, extra: { tabId: t.id, lastAccessed: t.lastAccessed },
       };
       if (t.groupId !== undefined && t.groupId !== -1) {
         const last = items[items.length - 1];
