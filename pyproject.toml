@@ -1,7 +1,7 @@
 [project]
 name = "tabwright"
-version = "0.3.0"
-description = "Tab manager for Brave, Chrome, Firefox and other browsers: save, edit and restore windows, tab groups and tabs from a CLI, a desktop GUI, or AI agents over MCP"
+version = "0.4.0"
+description = "Tab manager for Brave, Chrome, Firefox and other browsers: save, edit and restore windows, tab groups and tabs from a CLI, a desktop GUI, or AI agents over MCP; track tab usage, cull unused tabs, and recall closed ones from the address bar"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
