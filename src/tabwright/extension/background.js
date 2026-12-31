@@ -88,6 +88,12 @@ chrome.tabs.onUpdated.addListener((tabId, info, t) => {
 chrome.tabs.onRemoved.addListener(async (tabId, { windowId, isWindowClosing }) => {
   if (await normal(windowId)) report({ ev: "close", tab: tabId, closing: isWindowClosing });
 });
+chrome.tabs.onReplaced.addListener(async (added, removed) => {
+  const t = await chrome.tabs.get(added).catch(() => null);
+  if (t && !t.incognito) {
+    report({ ev: "replace", old: removed, tab: added, win: t.windowId, url: t.url || "", title: t.title || "", group: t.groupId });
+  }
+});
 const groupinfo = (g) => chrome.windows.get(g.windowId).then((w) => {
   if (!w.incognito) report({ ev: "groupinfo", group: g.id, title: g.title || "", color: g.color });
 }, () => {});

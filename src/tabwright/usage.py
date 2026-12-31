@@ -17,6 +17,8 @@ Events, each with ``t`` (ms since epoch) and ``ev``:
 - ``group``: tab ``tab`` moved to group ``group`` (-1: none)
 - ``groupinfo``: group ``group`` is titled ``title`` in ``color``
 - ``close``: tab ``tab`` closed
+- ``replace``: tab ``old`` became tab ``tab`` (a prerendered page swapped in), now showing
+  ``url`` titled ``title`` in window ``win``, group ``group``
 
 A page is looked at while its tab is the active tab of the focused window and the user is
 not idle. Pages are keyed by URL without its fragment, trailing slash or ``utm_*`` query
@@ -152,6 +154,16 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
                 **tabs.get(e["tab"], {}),
                 **{k: e[k] for k in ("url", "title", "group") if k in e},
             }
+        elif ev == "replace":
+            old = tabs.get(e["old"], {})
+            if cur and cur[0] == e["old"]:
+                if old.get("url") and norm(old["url"]) == norm(e.get("url", "")):
+                    cur = (e["tab"], cur[1])  # the same page under a new id: the look goes on
+                else:
+                    end(t)  # before the old id is forgotten, so the look is counted
+            tabs.pop(e["old"], None)
+            tabs[e["tab"]] = {**old, **{k: e[k] for k in ("url", "title", "group") if k in e}}
+            active = {w: e["tab"] if a == e["old"] else a for w, a in active.items()}
         elif ev == "group":
             tabs.setdefault(e["tab"], {})["group"] = e.get("group", -1)
         elif ev == "groupinfo":

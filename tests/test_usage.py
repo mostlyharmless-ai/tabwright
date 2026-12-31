@@ -187,3 +187,34 @@ def test_an_offline_read_uses_its_own_profiles_log(tmp_path, monkeypatch):
     monkeypatch.setattr(usage, "events", lambda key: seen.setdefault("key", key) and [])
     cli.main(["usage", "--data-dir", str(tmp_path), "--json"])
     assert seen["key"] == live.key("brave", tmp_path) != "brave"
+
+
+def test_a_replaced_tab_carries_on_under_its_new_id():
+    pages = usage.fold(
+        [
+            sync(0, active=1),
+            {
+                "t": 4 * S,
+                "ev": "replace",
+                "old": 1,
+                "tab": 11,
+                "win": 1,
+                "url": "https://d.example",
+                "title": "D",
+            },
+            {
+                "t": 6 * S,
+                "ev": "replace",
+                "old": 11,
+                "tab": 12,
+                "win": 1,
+                "url": "https://d.example/",
+                "title": "D",
+            },
+            {"t": 9 * S, "ev": "close", "tab": 12},
+        ],
+        now_ms=10 * S,
+    )
+    assert pages["https://a.example/x"].focus_ms == 4 * S
+    d = pages["https://d.example"]
+    assert (d.uses, d.focus_ms, d.last_used, d.group) == (1, 5 * S, 9 * S, {"title": "work", "color": "blue"})
