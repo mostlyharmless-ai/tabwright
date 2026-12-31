@@ -262,3 +262,22 @@ def test_drop_move_and_color_act_on_the_named_twin(tmp_path, capsys):
     s = _out(tmp_path, capsys, "color", "w0/g1/t0", "red")  # the grouped X: its group is coloured
     w = s.windows[0]
     assert w.items[1].color == "red" and isinstance(w.items[0], model.Tab)  # the loose twin not wrapped
+
+
+def test_a_closed_pipe_exits_quietly(tmp_path):
+    import subprocess
+    import sys
+
+    from tabwright import model
+
+    # `tabwright list ... | head -1` over more output than a pipe buffers (64 KiB): the reader
+    # closes after one line while tabwright still writes; no traceback may follow.
+    tabs = [model.Tab(f"https://example.com/{i}", f"tab {i} " + "x" * 80) for i in range(3000)]
+    f = tmp_path / "big.json"
+    f.write_text(model.dumps(model.Session(windows=[model.Window(items=tabs)])))
+    big = f"from tabwright.cli import main; main(['list', '--tabs', '-f', {str(f)!r}])"
+    p = subprocess.Popen([sys.executable, "-c", big], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    p.stdout.readline()
+    p.stdout.close()
+    err = p.stderr.read().decode()
+    assert p.wait(timeout=30) == 1 and "Traceback" not in err and "BrokenPipe" not in err, err

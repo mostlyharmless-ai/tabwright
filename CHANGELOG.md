@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Command line
+- Output cut short by its reader (`| head`, a pager that quits) ends quietly with exit 1
+  instead of a `BrokenPipeError` traceback. (#40)
+
 ### GUI
 - **Agent port**: a running GUI listens on a local socket. `tabwright gui get` prints its
   main tree (tab ids kept) and `tabwright gui stage FILE|-` replaces the tree with a proposed
