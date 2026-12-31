@@ -373,8 +373,10 @@ def cmd_gui(a):
         os.environ["XKB_CONFIG_ROOT"] = "/usr/share/X11/xkb"
     try:
         from tabwright import gui
-    except ImportError:
-        raise SystemExit("PySide6 not installed: pip install 'tabwright[gui]'") from None
+    except ImportError as e:
+        if e.name and e.name.split(".")[0] == "PySide6" and "No module named" in str(e):
+            raise SystemExit("PySide6 not installed: pip install 'tabwright[gui]'") from None
+        raise SystemExit(f"the GUI failed to load: {e}") from None
     raise SystemExit(gui.main([]))
 
 

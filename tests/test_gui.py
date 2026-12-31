@@ -217,3 +217,12 @@ def test_gui_get_without_a_gui_says_so(tmp_path, monkeypatch, capsys):
         cli.main(["gui", "get"])
     with pytest.raises(SystemExit, match="needs a session file"):
         cli.main(["gui", "stage"])
+
+
+def test_a_broken_qtnetwork_costs_the_port_not_the_gui(app, tmp_path, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "PySide6.QtNetwork", None)  # import now raises ImportError
+    w = MainWindow()
+    assert not w.start_port(tmp_path / "gui.sock") and w.port is None
+    assert "QtNetwork failed to load" in w.statusBar().currentMessage()

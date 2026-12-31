@@ -10,7 +10,6 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -161,7 +160,7 @@ class MainWindow(QMainWindow):
         self.session = Session()
         self.data_dir: Path | None = None
         self.staged_before: list[Session] = []  # trees an agent's stage replaced, newest last
-        self.port: QLocalServer | None = None
+        self.port = None  # a QLocalServer once start_port succeeds
 
         top = QHBoxLayout()
         self.browser = QComboBox()
@@ -352,6 +351,11 @@ class MainWindow(QMainWindow):
         """Listen for agents (see gui_port). Refused, leaving the other GUI alone, when one
         already answers on the path."""
         p = str(path or gui_port.socket_path())
+        try:  # imported here: a QtNetwork that fails to load costs the port, not the GUI
+            from PySide6.QtNetwork import QLocalServer, QLocalSocket
+        except ImportError as e:
+            self.status(f"agent port not started: QtNetwork failed to load: {e}")
+            return False
         probe = QLocalSocket()
         probe.connectToServer(p)
         if probe.waitForConnected(300):
