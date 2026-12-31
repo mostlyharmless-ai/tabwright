@@ -179,6 +179,13 @@ def test_move_counts_regroups_and_reorders_not_shifts():
     s.windows[0].items[0].tabs.reverse()  # [2, 4, 3]: one more tab out of order
     assert live.change(s, now)["reorder"] == 1
 
+    now0, s = grouped(), grouped()
+    for x in (now0, s):
+        x.windows[0].extra["windowId"] = 0
+        x.windows[0].items[2].extra["groupId"] = 0
+    s.windows[0].items[2].title = "renamed"  # ids of 0 still match: a rename is no regroup
+    assert live.change(s, now0)["move"] == 0
+
     s = grouped()
     s.windows[0].items.append(s.windows[0].items.pop(0))  # tab 1 moves past tab 2 and the group
     s.windows[0].items.insert(0, s.windows[0].items.pop(1))  # and the group moves to the front

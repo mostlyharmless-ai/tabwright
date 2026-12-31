@@ -115,11 +115,13 @@ def change(session: model.Session, now: model.Session) -> dict:
         by index when new) and, for a grouped tab, its group (by id, or by title when new)."""
         out, pos = {}, 0
         for wi, w in enumerate(s.windows):
-            win = w.extra.get("windowId") or ("new", wi)
+            win = w.extra["windowId"] if w.extra.get("windowId") is not None else ("new", wi)
             for it in w.items:
-                group = (
-                    (it.extra.get("groupId") or ("title", it.title)) if isinstance(it, model.Group) else None
-                )
+                group = None
+                if isinstance(it, model.Group):  # an id of 0 is an id: test for absence, not truth
+                    group = (
+                        it.extra["groupId"] if it.extra.get("groupId") is not None else ("title", it.title)
+                    )
                 for t in it.tabs if isinstance(it, model.Group) else [it]:
                     if _id(t) in kept:
                         out[_id(t)] = ((win, group), pos)
