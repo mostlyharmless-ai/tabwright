@@ -64,8 +64,18 @@ async function sync() {
       .map((g) => ({ group: g.id, title: g.title || "", color: g.color })),
   });
 }
-chrome.tabs.onActivated.addListener(({ tabId, windowId }) => report({ ev: "focus", tab: tabId, win: windowId }));
-chrome.windows.onFocusChanged.addListener((w) => report({ ev: "window", win: w === chrome.windows.WINDOW_ID_NONE ? null : w }));
+// Private windows, so their events are dropped; focusing one counts as leaving the browser.
+const privateWins = new Set();
+const privateReady = chrome.windows.getAll().then((ws) => ws.forEach((w) => w.incognito && privateWins.add(w.id)), () => {});
+chrome.windows.onCreated.addListener((w) => w.incognito && privateWins.add(w.id));
+chrome.windows.onRemoved.addListener((id) => privateWins.delete(id));
+const normal = async (win) => (await privateReady, !privateWins.has(win));
+chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
+  if (await normal(windowId)) report({ ev: "focus", tab: tabId, win: windowId });
+});
+chrome.windows.onFocusChanged.addListener(async (w) => {
+  report({ ev: "window", win: w === chrome.windows.WINDOW_ID_NONE || !(await normal(w)) ? null : w });
+});
 chrome.idle.setDetectionInterval(IDLE_S);
 chrome.idle.onStateChanged.addListener((state) => report({ ev: "idle", state }));
 chrome.tabs.onUpdated.addListener((tabId, info, t) => {
@@ -75,7 +85,9 @@ chrome.tabs.onUpdated.addListener((tabId, info, t) => {
   }
   if (info.groupId !== undefined) report({ ev: "group", tab: tabId, group: info.groupId });
 });
-chrome.tabs.onRemoved.addListener((tabId, { isWindowClosing }) => report({ ev: "close", tab: tabId, closing: isWindowClosing }));
+chrome.tabs.onRemoved.addListener(async (tabId, { windowId, isWindowClosing }) => {
+  if (await normal(windowId)) report({ ev: "close", tab: tabId, closing: isWindowClosing });
+});
 const groupinfo = (g) => chrome.windows.get(g.windowId).then((w) => {
   if (!w.incognito) report({ ev: "groupinfo", group: g.id, title: g.title || "", color: g.color });
 }, () => {});

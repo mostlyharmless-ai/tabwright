@@ -177,3 +177,13 @@ def test_a_gap_in_the_log_is_no_use():
     a = pages["https://a.example/x"]
     assert (a.focus_ms, a.last_used) == (usage.CAP_MS, usage.CAP_MS)  # not the next sync, not now
     assert "https://b.example" not in pages  # the reconnect found the screen locked: no look
+
+
+def test_an_offline_read_uses_its_own_profiles_log(tmp_path, monkeypatch):
+    from tabwright import live
+
+    seen = {}
+    monkeypatch.setattr(cli.adapters.get("brave"), "read_profile", lambda *a: model.Session(browser="brave"))
+    monkeypatch.setattr(usage, "events", lambda key: seen.setdefault("key", key) and [])
+    cli.main(["usage", "--data-dir", str(tmp_path), "--json"])
+    assert seen["key"] == live.key("brave", tmp_path) != "brave"

@@ -53,7 +53,9 @@ def load_session(a) -> model.Session:
         return ad.read(a.file, browser=a.browser)
     if a.live:
         return live.snapshot(a.browser, a.data_dir)
-    return ad.read_profile(a.browser, a.profile, a.data_dir)
+    s = ad.read_profile(a.browser, a.profile, a.data_dir)
+    s.extra["usage_key"] = live.key(a.browser, a.data_dir)  # the same profile's usage log
+    return s
 
 
 def tree(s: model.Session, tabs: bool = False, only: model.Node | None = None) -> str:
