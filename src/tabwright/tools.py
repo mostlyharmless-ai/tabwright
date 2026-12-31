@@ -233,9 +233,8 @@ def cull(
         n = r["node"]
         if n.pinned or n.active or (r["group"] is not None and r["group"].casefold() in kept_groups):
             return False
-        if r["last_used"] is None:
-            return unknown_ok
-        return r["last_used"] <= cutoff and r["score"] < min_score
+        old = unknown_ok if r["last_used"] is None else r["last_used"] <= cutoff
+        return old and r["score"] < min_score
 
     doomed = [r for r in rows if unused(r)]
     for w in {id(r["window"]): r["window"] for r in doomed}.values():
@@ -254,7 +253,6 @@ def cull(
         "count": len(doomed),
         "log": key,
         "log_since": begun,
-        "text": _usage_text(doomed, now),
     }
 
 

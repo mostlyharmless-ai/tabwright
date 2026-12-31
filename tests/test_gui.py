@@ -131,6 +131,9 @@ def test_report_tools_open_a_dialog_and_transforms_only_note(app, monkeypatch):
     )
     w.run_tool(tools.REGISTRY["dedupe"], [w.session])
     assert len(w.findChildren(QDialog)) == 1 and shown[-1].startswith("dedupe: ")
+    monkeypatch.setattr("tabwright.gui.QInputDialog.getText", lambda *a, text="", **k: (text, True))
+    w.run_tool(tools.REGISTRY["cull"], [w.session])  # options at their defaults
+    assert shown[-1].startswith("cull: ") and '"count": 0' in shown[-1]
 
 
 def _ask(w, msg, path):

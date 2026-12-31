@@ -159,8 +159,10 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             active = {x["win"]: x["tab"] for x in e.get("tabs", []) if x.get("active")}
             focused, idle = e.get("focused"), e.get("idle", "active") != "active"
             for x in e.get("tabs", []):
-                if (seen := x.get("lastAccessed")) and (p := page(x["tab"])):
-                    p.last_used = max(p.last_used or 0, int(seen))
+                seen = int(x.get("lastAccessed") or 0)
+                if seen and (p := page(x["tab"])) and seen > (p.last_used or 0):
+                    p.score += look_score(seen, 0, now)  # a look the log did not see
+                    p.last_used = seen
         elif ev == "focus":
             active[e["win"]] = e["tab"]
         elif ev == "window":

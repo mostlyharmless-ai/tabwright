@@ -68,6 +68,7 @@ def test_browser_record_and_unreported_tabs():
         now_ms=200 * S,
     )
     assert pages["https://b.example"].last_used == 40 * S and pages["https://b.example"].uses == 0
+    assert pages["https://b.example"].score == usage.look_score(40 * S, 0, 200 * S)  # one look, credited once
     assert list(pages) == ["https://b.example"]  # A: never looked at, no record of the browser's
 
 
@@ -314,3 +315,8 @@ def test_cull_removes_the_groups_it_empties_and_keeps_a_window_alive(tmp_path, m
 def test_cull_spares_untracked_tabs_while_the_log_is_young(tmp_path, monkeypatch, capsys):
     left, _ = run_cull(tmp_path, monkeypatch, capsys, 5)
     assert "untracked" in left and "old" not in left and "kept" not in left  # no --keep: kept goes
+
+
+def test_cull_holds_untracked_tabs_to_the_score_too(tmp_path, monkeypatch, capsys):
+    left, _ = run_cull(tmp_path, monkeypatch, capsys, 60, "--min-score", "0")
+    assert "untracked" in left and "old" in left  # nothing scores under 0
