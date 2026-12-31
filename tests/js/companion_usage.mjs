@@ -26,6 +26,8 @@ const chrome = {
     onCreated: ev(), onUpdated: ev(),
   },
   idle: { setDetectionInterval: () => {}, queryState: async () => "active", onStateChanged: ev() },
+  storage: { local: { get: async () => ({}), set: async () => {} } },
+  omnibox: { setDefaultSuggestion: () => {}, onInputChanged: ev(), onInputEntered: ev() },
   management: {},
 };
 const setIntervalUnref = (f, ms) => setInterval(f, ms).unref(); // the poll must not keep node alive

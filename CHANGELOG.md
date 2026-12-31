@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Usage
+- **Recall**: type `tw` and part of a title or address in the address bar to list matching
+  open tabs, then recently closed ones with the group each was in; Enter switches to an open
+  tab or reopens a closed one in its old group, in that group's window. Tabs a `cull` closed
+  are in the list, so a cull is one `tw` from undone.
+- **Homing**: a new tab whose page was last in a group of the same window joins that group;
+  never across windows, never a tab that opened inside a group or that the companion opens
+  while writing. `tabwright recent [TEXT]` lists closed pages and their groups for agents. The
+  companion asks for one more permission, `storage`, and registers the `tw` keyword.
 - A score per tab: each look counts a minute plus its length, halved for every 14 days
   since. `usage` reports it, and the GUI shows when each tab was last used in a new
   **Last used** column (hover for looks, time and score).

@@ -52,6 +52,7 @@ process control are not yet ported elsewhere.
 | find which window and group a page is open in | `tabwright find --live github.com/acme` |
 | see which tabs you haven't looked at in weeks | `tabwright usage --live` |
 | close the tabs you no longer use, safely | `tabwright cull --live --dry-run`, then `--apply` |
+| get a closed tab back, in its old group | type `tw` and part of its title in the address bar |
 | export a tab group's URLs, or a window as Markdown | `tabwright export --live group:reading --format urls` |
 | remove duplicate tabs, safely | `tabwright dedupe --live --dry-run`, then `--apply` |
 | save a tab group to reuse later | `tabwright save reading --live group:reading` |
@@ -227,7 +228,7 @@ tabwright live extension <id> --disable
 ```
 
 The extension (`src/tabwright/extension`, MV3, permissions `tabs tabGroups idle
-management nativeMessaging`) connects to the native messaging host `tabwright.native_host`, which
+storage management nativeMessaging`) connects to the native messaging host `tabwright.native_host`, which
 the browser launches. The host listens on `$XDG_RUNTIME_DIR/tabwright/<browser>.sock`
 and relays one JSON request per connection. Reconcile rules on apply: tabs and windows
 carrying ids in `extra` are reused and tabs are moved, never reloaded; a group carrying the
@@ -281,6 +282,21 @@ in scope that were last used at least `--days` ago (default 30) and score under
 tab in a `--keep` group, or a window's last tab, and removes the groups it empties. A tab
 with no record at all counts as unused only once the log is older than `--days`. Being a
 transform, it goes through `--dry-run`, `gui stage` and `--apply` like any other.
+
+### Recall and homing
+
+Type `tw`, a space and part of a title or address in the address bar: the companion lists the
+matching open tabs, most recently used first, then recently closed ones, each with the group it
+was in and how long ago it closed. Enter switches to an open tab, or reopens a closed one in the
+window that holds its old group, inside that group. Tabs a `cull` closed are in the list too,
+so culling is easy to undo.
+
+A new tab, from a link or given an address, whose page was last in a group of the same window
+joins that group by itself. It never moves a tab to another window, never moves a tab that
+opened inside a group, and never touches tabs the companion opens while it applies a session.
+A page keeps the group it last occupied even if it was later reopened loose. The companion keeps
+the last 1000 closed pages in its own storage, so `tw` works without the host. For agents,
+`tabwright recent [TEXT] [--json]` lists recently closed pages and their groups from the log.
 
 Chromium reads host manifests from the browser's default user data dir even when it
 runs on `--user-data-dir`; the host finds the actual data dir from its parent process,

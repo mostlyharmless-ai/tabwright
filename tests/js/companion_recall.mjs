@@ -1,0 +1,116 @@
+// Load the companion's background.js against a stub browser and check recall and homing.
+// Run by tests/test_usage.py: node tests/js/companion_recall.mjs src/tabwright/extension/background.js
+import fs from "node:fs";
+import vm from "node:vm";
+
+const src = fs.readFileSync(process.argv[2], "utf8");
+const ev = () => {
+  const fns = [];
+  return { addListener: (f) => fns.push(f), fire: (...a) => Promise.all(fns.map((f) => f(...a))) };
+};
+const tab = (id, windowId, url, groupId = -1, title = url) => ({ id, windowId, url, title, groupId, incognito: false, active: false, lastAccessed: id });
+const tabs = [
+  tab(1, 1, "https://a.example/", 7, "Alpha"),
+  tab(2, 1, "https://b.example/"),
+  tab(3, 2, "https://c.example/", 9, "Gamma"),
+  tab(4, 2, "https://d.example/", 9, "Delta"),
+];
+const groups = [
+  { id: 7, windowId: 1, title: "work", color: "blue" },
+  { id: 9, windowId: 2, title: "reading", color: "green" },
+];
+const wins = [{ id: 1, focused: true, incognito: false }, { id: 2, focused: false, incognito: false }];
+const grouped = [];
+const focusedWins = [];
+const store = {};
+let nextId = 100;
+const port = { onMessage: ev(), onDisconnect: ev(), postMessage: (m) => sent.push(m) };
+const sent = [];
+const chrome = {
+  runtime: { id: "x", getManifest: () => ({ version: "t" }), connectNative: () => port, onStartup: ev(), onInstalled: ev() },
+  storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => Object.assign(store, JSON.parse(JSON.stringify(o))) } },
+  tabs: {
+    query: async (q = {}) => tabs.filter((t) => q.windowId === undefined || t.windowId === q.windowId),
+    get: async (id) => tabs.find((t) => t.id === id),
+    create: async ({ url, windowId }) => {
+      const t = tab(nextId++, windowId, "chrome://newtab/");
+      tabs.push(t);
+      await chrome.tabs.onCreated.fire({ ...t });
+      t.url = url;
+      return { ...t, url: "" }; // created: its page has not committed yet
+    },
+    group: async ({ tabIds, groupId }) => {
+      grouped.push([tabIds, groupId]);
+      tabs.find((t) => t.id === tabIds).groupId = groupId;
+    },
+    update: async (id, p) => Object.assign(tabs.find((t) => t.id === id), p),
+    onActivated: ev(), onUpdated: ev(), onRemoved: ev(), onReplaced: ev(), onCreated: ev(),
+  },
+  windows: {
+    WINDOW_ID_NONE: -1,
+    getAll: async () => wins.map((w) => ({ ...w, tabs: tabs.filter((t) => t.windowId === w.id), state: "normal" })),
+    get: async (id) => wins.find((w) => w.id === id),
+    getLastFocused: async () => wins.find((w) => w.focused),
+    update: async (id) => focusedWins.push(id),
+    onFocusChanged: ev(), onCreated: ev(), onRemoved: ev(),
+  },
+  tabGroups: { query: async (q = {}) => groups.filter((g) => q.windowId === undefined || g.windowId === q.windowId), onCreated: ev(), onUpdated: ev() },
+  idle: { setDetectionInterval: () => {}, queryState: async () => "active", onStateChanged: ev() },
+  omnibox: { setDefaultSuggestion: () => {}, onInputChanged: ev(), onInputEntered: ev() },
+  management: {},
+};
+const setIntervalUnref = (f, ms) => setInterval(f, ms).unref(); // the poll must not keep node alive
+vm.runInNewContext(src, { chrome, console, setTimeout, setInterval: setIntervalUnref, Date });
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+const check = (what, ok) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) process.exitCode = 1; };
+const close = async (id) => { tabs.splice(tabs.findIndex((t) => t.id === id), 1); await chrome.tabs.onRemoved.fire(id, { windowId: 1, isWindowClosing: false }); };
+const fresh = async (id, windowId, url, title = url) => {
+  const t = tab(id, windowId, "chrome://newtab/");
+  tabs.push(t);
+  await chrome.tabs.onCreated.fire({ ...t });
+  Object.assign(t, { url, title }); // the page commits and its title arrives
+  await chrome.tabs.onUpdated.fire(id, { url, title }, { ...t });
+  await tick(); // homing runs after the listener returns
+};
+await tick();
+
+await close(1); // Alpha, in "work" of window 1
+await close(3); // Gamma, in "reading" of window 2
+check("closed tabs are kept with their group, newest first",
+  store.closed?.map((c) => `${c.title}:${c.group?.title}`).join() === "Gamma:reading,Alpha:work");
+
+await fresh(10, 1, "https://a.example/#top");
+check("a fresh tab on a page last in a group of its window joins it", grouped.some(([t, g]) => t === 10 && g === 7));
+await fresh(11, 1, "https://c.example/", "Gamma");
+check("never across windows: Gamma's group is in window 2", !grouped.some(([t]) => t === 11));
+const before = grouped.length;
+await chrome.tabs.onUpdated.fire(2, { url: "https://a.example/" }, { ...tabs.find((t) => t.id === 2), url: "https://a.example/" });
+check("a tab that was not fresh is not homed", grouped.length === before);
+
+await port.onMessage.fire({ id: 1, op: "open", windows: [] }); // a companion write...
+await fresh(12, 1, "https://a.example/"); // ...during which a tab appears
+check("a tab made while the companion writes is not homed", !grouped.some(([t]) => t === 12));
+
+await close(11); // Gamma, reopened loose in window 1, closed again
+check("a page closed loose keeps the group it last occupied", store.closed[0].title === "Gamma" && store.closed[0].group?.title === "reading");
+
+const shown = [];
+await chrome.omnibox.onInputChanged.fire("example", (s) => shown.push(...s));
+const kinds = shown.map((s) => (s.description.includes("· open") ? "open" : "closed"));
+check("tw lists open tabs first, then closed ones not open", kinds.join() === "open,open,open,open,closed" && shown.length === 5);
+shown.length = 0;
+await chrome.omnibox.onInputChanged.fire("gam", (s) => shown.push(...s));
+check("tw finds a closed tab, with its group and age", shown.length === 1 && shown[0].content === "https://c.example/" &&
+  shown[0].description.includes("[reading]") && /closed \dm ago/.test(shown[0].description));
+shown.length = 0;
+await chrome.omnibox.onInputChanged.fire("<b>&", (s) => shown.push(...s));
+check("suggestions escape markup", shown.every((s) => !s.description.includes("<b>")));
+
+await chrome.omnibox.onInputEntered.fire("delta");
+await tick();
+check("Enter on an open tab switches to it and its window", tabs.find((t) => t.id === 4).active === true && focusedWins.at(-1) === 2);
+await chrome.omnibox.onInputEntered.fire("gam");
+await tick();
+const reopened = tabs.at(-1);
+check("Enter on a closed tab reopens it in the window of its group, inside it",
+  reopened.url === "https://c.example/" && reopened.windowId === 2 && reopened.groupId === 9 && focusedWins.at(-1) === 2);

@@ -146,13 +146,13 @@ async function handle(msg) {
     case "snapshot":
       return snapshot();
     case "apply": {
-      const report = await apply(msg.session, !!msg.replace);
+      const report = await writing(() => apply(msg.session, !!msg.replace));
       const after = await snapshot();
       after.extra.reconcile = report;
       return after;
     }
     case "open": {
-      const report = await openWindows(msg.windows || []);
+      const report = await writing(() => openWindows(msg.windows || []));
       const after = await snapshot();
       after.extra.opened = report;
       return after;
@@ -486,5 +486,115 @@ async function openWindows(windows) {
   }
   return report;
 }
+
+// Recall and homing. The companion keeps a list of recently closed tabs and the group each was
+// in. `tw TEXT` in the address bar lists matching open tabs, then closed ones; Enter switches to
+// an open tab, or reopens a closed one in the window that holds its old group, inside it. A fresh
+// tab (a link, or a new tab given an address) whose page was last in a group of its own window,
+// and that is not in a group already, joins that group: never across windows, and never a tab
+// the companion makes while it writes.
+const MAX_CLOSED = 1000;
+const page = (u) => (u || "").split("#")[0].replace(/\/$/, "");
+const web = (u) => /^https?:/.test(u || "");
+const known = new Map(); // tab id -> {url, title, groupId, windowId}: what a closing tab was
+const groupInfo = new Map(); // group id -> {title, color}
+let closed = []; // most recent first: {url, title, group: {title, color} | null, t}
+const closedReady = chrome.storage.local.get("closed").then((r) => { closed = r.closed || []; }, () => {});
+const remember = (t) => {
+  if (!t.incognito && t.url) known.set(t.id, { url: t.url, title: t.title || "", groupId: t.groupId, windowId: t.windowId });
+};
+const learnGroup = (g) => groupInfo.set(g.id, { title: g.title || "", color: g.color });
+chrome.tabs.query({}).then((ts) => ts.forEach(remember), () => {});
+chrome.tabGroups.query({}).then((gs) => gs.forEach(learnGroup), () => {});
+chrome.tabGroups.onCreated.addListener(learnGroup);
+chrome.tabGroups.onUpdated.addListener(learnGroup);
+
+let writes = 0; // the companion's own writes (apply, open): their new tabs are not homed
+async function writing(fn) {
+  writes++;
+  try {
+    return await fn();
+  } finally {
+    setTimeout(() => writes--, 1000); // creation events can arrive after the call returns
+  }
+}
+const fresh = new Set(); // new tabs whose first web page decides their group
+chrome.tabs.onCreated.addListener((t) => {
+  remember(t);
+  if (!writes && !t.incognito) fresh.add(t.id);
+});
+chrome.tabs.onUpdated.addListener((tabId, info, t) => {
+  remember(t);
+  if (info.url && web(info.url) && fresh.delete(tabId)) home(t, info.url).catch(() => {});
+});
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  fresh.delete(tabId);
+  const k = known.get(tabId);
+  known.delete(tabId);
+  if (!k || !web(k.url)) return;
+  await closedReady;
+  // the group it last occupied: a page reopened loose and closed again keeps its earlier group
+  const g = (k.groupId !== undefined && k.groupId !== -1 ? groupInfo.get(k.groupId) : null)
+    || closed.find((c) => page(c.url) === page(k.url))?.group || null;
+  closed = [{ url: k.url, title: k.title, group: g, t: Date.now() }, ...closed.filter((c) => page(c.url) !== page(k.url))]
+    .slice(0, MAX_CLOSED);
+  chrome.storage.local.set({ closed }).catch(() => {});
+});
+const lastGroup = async (url) => (await closedReady, closed.find((c) => page(c.url) === page(url))?.group);
+async function home(t, url) {
+  if (t.groupId !== undefined && t.groupId !== -1) return; // opened inside a group: it stays
+  const g = await lastGroup(url);
+  if (!g || !g.title) return; // an untitled group cannot be told apart by its title
+  const gs = (await chrome.tabGroups.query({ windowId: t.windowId })).filter((x) => x.title === g.title);
+  if (gs.length === 1) await chrome.tabs.group({ tabIds: t.id, groupId: gs[0].id }); // gone or ambiguous: left loose
+}
+
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
+function ago(ms) {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  return s >= 86400 ? `${Math.floor(s / 86400)}d` : s >= 3600 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 60)}m`;
+}
+async function recall(text) {
+  const q = text.trim().toLowerCase();
+  const hit = (x) => `${x.title || ""} ${x.url || ""}`.toLowerCase().includes(q);
+  const open = (await chrome.tabs.query({})).filter((t) => !t.incognito && web(t.url));
+  const openPages = new Set(open.map((t) => page(t.url)));
+  await closedReady;
+  return [
+    ...open.filter(hit).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0)).map((t) => ({
+      url: t.url, title: t.title || t.url, where: groupInfo.get(t.groupId)?.title, when: "open",
+    })),
+    ...closed.filter((c) => hit(c) && !openPages.has(page(c.url))).map((c) => ({
+      url: c.url, title: c.title || c.url, where: c.group?.title, when: `closed ${ago(c.t)} ago`,
+    })),
+  ];
+}
+// shortcut: Firefox shows omnibox descriptions as plain text, so the markup shows there; strip it
+// for Firefox if anyone uses tw on it
+chrome.omnibox.setDefaultSuggestion({ description: "tabwright: switch to or reopen a tab matching %s" });
+chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
+  suggest((await recall(text)).slice(0, 8).map((m) => ({
+    content: m.url,
+    description: `${esc(m.title)} <dim>— ${m.where ? "[" + esc(m.where) + "]" : "loose"} · ${m.when}</dim> <url>${esc(m.url)}</url>`,
+  })));
+});
+chrome.omnibox.onInputEntered.addListener(async (text) => {
+  const url = web(text) ? text : (await recall(text))[0]?.url;
+  if (!url) return;
+  const open = (await chrome.tabs.query({})).find((t) => !t.incognito && page(t.url) === page(url));
+  if (open) {
+    await chrome.tabs.update(open.id, { active: true });
+    await chrome.windows.update(open.windowId, { focused: true });
+    return;
+  }
+  // reopen where its group is: the one window holding a group of that title, else this window
+  const g = await lastGroup(url);
+  const homes = g && g.title ? (await chrome.tabGroups.query({})).filter((x) => x.title === g.title) : [];
+  const winIds = [...new Set(homes.map((x) => x.windowId))];
+  const windowId = winIds.length === 1 ? winIds[0] : (await chrome.windows.getLastFocused()).id;
+  const t = await chrome.tabs.create({ url, windowId, active: true });
+  await chrome.windows.update(windowId, { focused: true });
+  await home(t, url); // fresh too, but grouping now saves waiting for the page to commit
+});
 
 connect(); // last, so everything it reaches is declared

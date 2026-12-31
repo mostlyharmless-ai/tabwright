@@ -42,7 +42,7 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True)
 
 # Commands `run` serves. Fail closed: a command not listed here is refused until someone decides.
-_READS = {"list", "schema", "tools", "library", "show", "policy"}
+_READS = {"list", "schema", "tools", "library", "show", "policy", "recent"}
 _SINKED = {"drop", "compose", "move", "color", "push"}  # read-only while no write sink is given
 _BLOCKING = {"gui", "mcp"}  # would take over the server's process
 

@@ -100,7 +100,8 @@ class Page:
     uses: int = 0  # times it became the page looked at
     focus_ms: int = 0  # time spent looking at it
     score: float = 0.0  # see the module doc
-    group: dict | None = None  # {title, color} of the group it was last in, None when loose
+    group: dict | None = None  # {title, color} of the group it was last in; None if never in one
+    closed: int | None = None  # when its tab was last closed, None while it is open again
     extra: dict = field(default_factory=dict)
 
 
@@ -123,9 +124,14 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         key = norm(info["url"])
         p = pages.setdefault(key, Page(key))
         p.title = info.get("title") or p.title
-        g = groups.get(info.get("group", -1))
-        p.group = {"title": g["title"], "color": g["color"]} if g else None
+        if g := groups.get(info.get("group", -1)):  # loose keeps the group it last occupied
+            p.group = {"title": g["title"], "color": g["color"]}
         return p
+
+    def reopen(urls) -> None:
+        for u in urls:
+            if u and (p := pages.get(norm(u))):
+                p.closed = None
 
     def end(at: int) -> None:
         """Count the current look up to ``at`` (at most CAP_MS: a gap in the log is no look) and stop it."""
@@ -155,6 +161,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         if ev == "sync":
             end(t)  # a sync follows a gap (a restart, a reconnect): count up to it, capped
             tabs = {x["tab"]: x for x in e.get("tabs", [])}
+            reopen(x.get("url") for x in tabs.values())
             groups = {g["group"]: g for g in e.get("groups", [])}
             active = {x["win"]: x["tab"] for x in e.get("tabs", []) if x.get("active")}
             focused, idle = e.get("focused"), e.get("idle", "active") != "active"
@@ -175,6 +182,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             old = tabs.get(e["tab"], {}).get("url")
             if cur and cur[0] == e["tab"] and "url" in e and (not old or norm(old) != norm(e["url"])):
                 end(t)  # the page looked at changed: settle() starts a look at the new one
+            reopen([e.get("url")])
             tabs[e["tab"]] = {
                 **tabs.get(e["tab"], {}),
                 **{k: e[k] for k in ("url", "title", "group") if k in e},
@@ -196,6 +204,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         elif ev == "close":
             if cur and cur[0] == e["tab"]:
                 end(t)
+            if p := page(e["tab"]):
+                p.closed = t
             tabs.pop(e["tab"], None)
             active = {w: a for w, a in active.items() if a != e["tab"]}
         settle(t)
