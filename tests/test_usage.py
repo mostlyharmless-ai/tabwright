@@ -374,7 +374,17 @@ def test_recent_lists_closed_pages_with_their_last_group(tmp_path, monkeypatch, 
             "group": -1,
         },
         {"t": now - 1000 * S, "ev": "close", "tab": 5},  # A again, reopened loose: still "work"
-        {"t": now - 900 * S, "ev": "close", "tab": 2},  # B, never grouped
+        {
+            "t": now - 950 * S,
+            "ev": "url",
+            "tab": 7,
+            "win": 1,
+            "url": "https://b.example/",
+            "title": "B",
+            "group": -1,
+        },
+        {"t": now - 900 * S, "ev": "close", "tab": 2},  # B, never grouped: still open in tab 7
+        {"t": now - 800 * S, "ev": "close", "tab": 7},  # now B is closed
         {
             "t": now - 100 * S,
             "ev": "url",

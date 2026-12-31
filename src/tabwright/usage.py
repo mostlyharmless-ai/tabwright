@@ -199,13 +199,17 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             active = {w: e["tab"] if a == e["old"] else a for w, a in active.items()}
         elif ev == "group":
             tabs.setdefault(e["tab"], {})["group"] = e.get("group", -1)
+            if e.get("group", -1) != -1:
+                page(e["tab"])  # record the group now: it is kept when the tab goes loose
         elif ev == "groupinfo":
             groups[e["group"]] = {"title": e.get("title", ""), "color": e.get("color", "grey")}
         elif ev == "close":
             if cur and cur[0] == e["tab"]:
                 end(t)
-            if p := page(e["tab"]):
-                p.closed = t
+            if (p := page(e["tab"])) and not any(
+                norm(x.get("url") or "") == p.url for k, x in tabs.items() if k != e["tab"]
+            ):
+                p.closed = t  # only when no other tab still shows it
             tabs.pop(e["tab"], None)
             active = {w: a for w, a in active.items() if a != e["tab"]}
         settle(t)

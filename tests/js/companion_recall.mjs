@@ -74,18 +74,29 @@ const fresh = async (id, windowId, url, title = url) => {
 };
 await tick();
 
+await chrome.tabs.onUpdated.fire(2, { groupId: 7 }, { ...tabs.find((t) => t.id === 2), groupId: 7 }); // Beta into work...
+await chrome.tabs.onUpdated.fire(2, { groupId: -1 }, { ...tabs.find((t) => t.id === 2), groupId: -1 }); // ...and out
 await close(1); // Alpha, in "work" of window 1
 await close(3); // Gamma, in "reading" of window 2
+await close(2);
+check("a tab closed loose after leaving a group keeps that group", store.closed[0].url === "https://b.example/" && store.closed[0].group?.title === "work");
 check("closed tabs are kept with their group, newest first",
-  store.closed?.map((c) => `${c.title}:${c.group?.title}`).join() === "Gamma:reading,Alpha:work");
+  store.closed?.map((c) => `${c.title}:${c.group?.title}`).join() === "https://b.example/:work,Gamma:reading,Alpha:work");
 
 await fresh(10, 1, "https://a.example/#top");
 check("a fresh tab on a page last in a group of its window joins it", grouped.some(([t, g]) => t === 10 && g === 7));
 await fresh(11, 1, "https://c.example/", "Gamma");
 check("never across windows: Gamma's group is in window 2", !grouped.some(([t]) => t === 11));
 const before = grouped.length;
+tabs.push(tab(2, 1, "https://b.example/"));
 await chrome.tabs.onUpdated.fire(2, { url: "https://a.example/" }, { ...tabs.find((t) => t.id === 2), url: "https://a.example/" });
 check("a tab that was not fresh is not homed", grouped.length === before);
+const restored = tab(13, 1, "https://e.example/"); // arrives showing a page, as at a session restore
+tabs.push(restored);
+await chrome.tabs.onCreated.fire({ ...restored });
+await chrome.tabs.onUpdated.fire(13, { url: "https://a.example/" }, { ...restored, url: "https://a.example/" });
+await tick();
+check("a tab that arrived showing a page is not homed, even on its next page", !grouped.some(([t]) => t === 13));
 
 await port.onMessage.fire({ id: 1, op: "open", windows: [] }); // a companion write...
 await fresh(12, 1, "https://a.example/"); // ...during which a tab appears
@@ -97,7 +108,9 @@ check("a page closed loose keeps the group it last occupied", store.closed[0].ti
 const shown = [];
 await chrome.omnibox.onInputChanged.fire("example", (s) => shown.push(...s));
 const kinds = shown.map((s) => (s.description.includes("· open") ? "open" : "closed"));
-check("tw lists open tabs first, then closed ones not open", kinds.join() === "open,open,open,open,closed" && shown.length === 5);
+const firstClosed = kinds.indexOf("closed");
+check("tw lists open tabs first, then closed ones not open",
+  firstClosed > 0 && kinds.slice(firstClosed).every((k) => k === "closed") && !shown.slice(firstClosed).some((x) => x.content === "https://a.example/"));
 shown.length = 0;
 await chrome.omnibox.onInputChanged.fire("gam", (s) => shown.push(...s));
 check("tw finds a closed tab, with its group and age", shown.length === 1 && shown[0].content === "https://c.example/" &&
