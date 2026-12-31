@@ -8,7 +8,7 @@ from tabwright.mcp_server import _parse, _why_not_read
 S = 1000  # ms
 
 
-def sync(t, active, focused=1, extra=None):
+def sync(t, active, focused=1, extra=None, idle="active"):
     tabs = [
         {"tab": 1, "win": 1, "url": "https://a.example/x", "title": "A", "group": 7, "active": active == 1},
         {"tab": 2, "win": 1, "url": "https://b.example/", "title": "B", "group": -1, "active": active == 2},
@@ -19,6 +19,7 @@ def sync(t, active, focused=1, extra=None):
         "t": t,
         "ev": "sync",
         "focused": focused,
+        "idle": idle,
         "tabs": tabs,
         "groups": [{"group": 7, "title": "work", "color": "blue"}],
     }
@@ -168,3 +169,11 @@ def test_usage_fields_stay_out_of_sets():
 
 def test_mcp_run_may_read_usage():
     assert _why_not_read(_parse(["usage", "--live", "group:work"])) is None
+
+
+def test_a_gap_in_the_log_is_no_use():
+    day = 86400 * S
+    pages = usage.fold([sync(0, active=1), sync(3 * day, active=2, idle="locked")], now_ms=10 * day)
+    a = pages["https://a.example/x"]
+    assert (a.focus_ms, a.last_used) == (usage.CAP_MS, usage.CAP_MS)  # not the next sync, not now
+    assert "https://b.example" not in pages  # the reconnect found the screen locked: no look

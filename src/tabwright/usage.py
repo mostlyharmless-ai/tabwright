@@ -8,7 +8,8 @@ the user only.
 Events, each with ``t`` (ms since epoch) and ``ev``:
 
 - ``sync``: the whole state on each connection: ``tabs`` ([{tab, win, url, title, group,
-  active, lastAccessed}]), ``groups`` ([{group, title, color}]) and the ``focused`` window
+  active, lastAccessed}]), ``groups`` ([{group, title, color}]), the ``focused`` window and
+  the ``idle`` state
 - ``focus``: ``tab`` became active in window ``win``
 - ``window``: window ``win`` gained focus (``null``: none of the browser's)
 - ``idle``: ``state`` is active, idle or locked
@@ -105,11 +106,12 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         return p
 
     def end(at: int) -> None:
-        """Count the current look up to ``at`` and stop it."""
+        """Count the current look up to ``at`` (at most CAP_MS: a gap in the log is no look) and stop it."""
         nonlocal cur
         if cur and (p := page(cur[0])):
-            p.focus_ms += min(at - cur[1], CAP_MS)
-            p.last_used = at
+            looked = min(at - cur[1], CAP_MS)
+            p.focus_ms += looked
+            p.last_used = cur[1] + looked
         cur = None
 
     def settle(at: int) -> None:
@@ -132,7 +134,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             tabs = {x["tab"]: x for x in e.get("tabs", [])}
             groups = {g["group"]: g for g in e.get("groups", [])}
             active = {x["win"]: x["tab"] for x in e.get("tabs", []) if x.get("active")}
-            focused, idle = e.get("focused"), False
+            focused, idle = e.get("focused"), e.get("idle", "active") != "active"
             for x in e.get("tabs", []):
                 if (seen := x.get("lastAccessed")) and (p := page(x["tab"])):
                     p.last_used = max(p.last_used or 0, int(seen))

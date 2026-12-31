@@ -35,6 +35,7 @@ connect();
 // Private windows are left out. shortcut: events wait in memory while the host is away and are
 // lost if the browser stops the worker meanwhile; the sync on the next connection restores the
 // state, so only the looks in that gap go uncounted. Move the queue to storage.session if it bites.
+const IDLE_S = 300;
 const pending = [];
 function report(ev) {
   pending.push({ t: Date.now(), ...ev });
@@ -52,8 +53,9 @@ async function sync() {
   const tabs = (await chrome.tabs.query({ windowType: "normal" })).filter((t) => !t.incognito);
   const wins = new Set(tabs.map((t) => t.windowId));
   const focused = (await chrome.windows.getAll({ windowTypes: ["normal"] })).find((w) => w.focused && !w.incognito);
+  const idle = await chrome.idle.queryState(IDLE_S);
   report({
-    ev: "sync", focused: focused ? focused.id : null,
+    ev: "sync", focused: focused ? focused.id : null, idle,
     tabs: tabs.map((t) => ({
       tab: t.id, win: t.windowId, url: t.url || t.pendingUrl || "", title: t.title || "", group: t.groupId,
       active: t.active, lastAccessed: t.lastAccessed,
@@ -64,7 +66,7 @@ async function sync() {
 }
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => report({ ev: "focus", tab: tabId, win: windowId }));
 chrome.windows.onFocusChanged.addListener((w) => report({ ev: "window", win: w === chrome.windows.WINDOW_ID_NONE ? null : w }));
-chrome.idle.setDetectionInterval(300);
+chrome.idle.setDetectionInterval(IDLE_S);
 chrome.idle.onStateChanged.addListener((state) => report({ ev: "idle", state }));
 chrome.tabs.onUpdated.addListener((tabId, info, t) => {
   if (t.incognito) return;
