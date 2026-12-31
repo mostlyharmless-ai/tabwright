@@ -1,6 +1,6 @@
 [project]
 name = "tabwright"
-version = "0.2.0"
+version = "0.3.0"
 description = "Tab manager for Brave, Chrome, Firefox and other browsers: save, edit and restore windows, tab groups and tabs from a CLI, a desktop GUI, or AI agents over MCP"
 readme = "README.md"
 license = "MIT"
