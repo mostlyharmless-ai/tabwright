@@ -40,6 +40,8 @@ chrome.windows.onFocusChanged.fire(9);
 chrome.tabs.onRemoved.fire(5, { windowId: 9, isWindowClosing: false });
 chrome.tabs.onUpdated.fire(5, { url: "https://secret.example/2" }, tabs[2]);
 chrome.tabs.onReplaced.fire(12, 2);
+chrome.tabs.onCreated.fire({ id: 20, windowId: 1, url: "", pendingUrl: "https://e.example/", title: "", groupId: 7, incognito: false });
+chrome.tabs.onCreated.fire({ id: 21, windowId: 9, url: "https://secret.example/3", groupId: -1, incognito: true });
 await tick();
 const usage = sent.filter((m) => m.usage).map((m) => m.usage);
 const check = (what, ok) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) process.exitCode = 1; };
@@ -51,5 +53,6 @@ check("sync carries lastAccessed and idle", usage[0].tabs[0].lastAccessed === 11
 check("no private tab's focus, close or url", !usage.some((u) => u.tab === 5));
 check("focusing a private window is leaving the browser", usage.some((u) => u.ev === "window" && u.win === null));
 check("replacement reported", usage.some((u) => u.ev === "replace" && u.old === 2 && u.tab === 12 && u.url === "https://d.example/"));
+check("a new tab's address is reported", usage.some((u) => u.ev === "url" && u.tab === 20 && u.url === "https://e.example/"));
 check("nothing mentions secret.example", !JSON.stringify(sent).includes("secret"));
 console.log(JSON.stringify(usage.map((u) => u.ev)));

@@ -94,6 +94,12 @@ chrome.windows.onFocusChanged.addListener(async (w) => {
 });
 chrome.idle.setDetectionInterval(IDLE_S);
 chrome.idle.onStateChanged.addListener((state) => report({ ev: "idle", state }));
+chrome.tabs.onCreated.addListener((t) => {
+  // a tab can arrive with its address set and never report it again (a restored or unloaded tab)
+  if (!t.incognito && (t.url || t.pendingUrl)) {
+    report({ ev: "url", tab: t.id, win: t.windowId, url: t.pendingUrl || t.url, title: t.title || "", group: t.groupId });
+  }
+});
 chrome.tabs.onUpdated.addListener((tabId, info, t) => {
   if (t.incognito) return;
   if (info.url !== undefined || info.title !== undefined) {
