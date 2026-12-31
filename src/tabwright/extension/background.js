@@ -503,9 +503,10 @@ let closed = []; // most recent first: {url, title, group: {title, color} | null
 const closedReady = chrome.storage.local.get("closed").then((r) => { closed = r.closed || []; }, () => {});
 const grouped = (id) => id !== undefined && id !== -1;
 const remember = (t) => {
-  if (t.incognito || !t.url) return;
-  known.set(t.id, { url: t.url, title: t.title || "" });
-  if (grouped(t.groupId)) pageGroup.set(page(t.url), t.groupId); // per page: kept when it goes loose
+  const url = web(t.url) ? t.url : t.pendingUrl || t.url; // a link closed before it loads has only its pending address
+  if (t.incognito || !url) return;
+  known.set(t.id, { url, title: t.title || "" });
+  if (grouped(t.groupId)) pageGroup.set(page(url), t.groupId); // per page: kept when it goes loose
 };
 const learnGroup = (g) => groupInfo.set(g.id, { title: g.title || "", color: g.color });
 chrome.tabs.query({}).then((ts) => ts.forEach(remember), () => {});
@@ -575,7 +576,7 @@ async function recall(text) {
   await closedReady;
   return [
     ...open.filter(hit).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0)).map((t) => ({
-      url: t.url, title: t.title || t.url, where: groupInfo.get(t.groupId)?.title, when: "open",
+      url: t.url, title: t.title || t.url, where: groupInfo.get(t.groupId)?.title, when: "open", tab: t.id,
     })),
     ...closed.filter((c) => hit(c) && !openPages.has(page(c.url))).map((c) => ({
       url: c.url, title: c.title || c.url, where: c.group?.title, when: `closed ${ago(c.t)} ago`,
@@ -585,18 +586,24 @@ async function recall(text) {
 // shortcut: Firefox shows omnibox descriptions as plain text, so the markup shows there; strip it
 // for Firefox if anyone uses tw on it
 chrome.omnibox.setDefaultSuggestion({ description: "tabwright: switch to or reopen a tab matching %s" });
+let offered = new Map(); // suggestion content -> the match it showed: Enter acts on that one
 chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
-  suggest((await recall(text)).slice(0, 8).map((m) => ({
+  const shown = [];
+  for (const m of await recall(text)) {
+    if (shown.length < 8 && !shown.some((x) => x.url === m.url)) shown.push(m); // one per address, as the bar shows
+  }
+  offered = new Map(shown.map((m) => [m.url, m]));
+  suggest(shown.map((m) => ({
     content: m.url,
     description: `${esc(m.title)} <dim>— ${m.where ? "[" + esc(m.where) + "]" : "loose"} · ${m.when}</dim> <url>${esc(m.url)}</url>`,
   })));
 });
 chrome.omnibox.onInputEntered.addListener(async (text) => {
-  const url = web(text) ? text : (await recall(text))[0]?.url;
-  if (!url) return;
-  // of several copies, the most recently used: the one the merged suggestion showed
-  const open = (await chrome.tabs.query({})).filter((t) => !t.incognito && page(t.url) === page(url))
-    .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+  // a suggestion picked from the list, else the best match for typed text, else typed text as an address
+  const m = offered.get(text) || (await recall(text))[0] || (web(text) ? { url: text } : null);
+  if (!m) return;
+  const url = m.url;
+  const open = m.tab !== undefined ? await chrome.tabs.get(m.tab).catch(() => null) : null;
   if (open) {
     await chrome.tabs.update(open.id, { active: true });
     await chrome.windows.update(open.windowId, { focused: true });

@@ -97,8 +97,13 @@ await close(22);
 check("a replaced tab's close is recorded, with its group", store.closed[0].url === "https://h.example/" && store.closed[0].group?.title === "work");
 await close(2);
 check("a tab closed loose after leaving a group keeps that group", store.closed[0].url === "https://b.example/" && store.closed[0].group?.title === "work");
+const k = { ...tab(60, 1, "", 7, ""), pendingUrl: "https://kilo.example/" }; // a link closed before it loads
+tabs.push(k);
+await chrome.tabs.onCreated.fire({ ...k });
+await close(60);
+check("a link closed before it loads is still recalled", store.closed[0].url === "https://kilo.example/");
 check("closed tabs are kept with their group, newest first",
-  store.closed?.map((c) => `${c.title}:${c.group?.title}`).join() === "https://b.example/:work,Hotel:work,Golf:undefined,Gamma:reading,Alpha:work");
+  store.closed?.map((c) => `${c.title}:${c.group?.title}`).join() === ":work,https://b.example/:work,Hotel:work,Golf:undefined,Gamma:reading,Alpha:work");
 
 await fresh(10, 1, "https://a.example/#top");
 check("a fresh tab on a page last in a group of its window joins it", grouped.some(([t, g]) => t === 10 && g === 7));
@@ -146,9 +151,18 @@ shown.length = 0;
 await chrome.omnibox.onInputChanged.fire("<b>&", (s) => shown.push(...s));
 check("suggestions escape markup", shown.every((s) => !s.description.includes("<b>")));
 
-await chrome.omnibox.onInputEntered.fire("delta");
+tabs.push(tab(50, 1, "https://d.example/", -1, "Newer copy")); // a newer copy of Delta's page, not matching "delta"
+tabs.find((t) => t.id === 50).lastAccessed = 999;
+const offeredNow = [];
+await chrome.omnibox.onInputChanged.fire("delta", (s) => offeredNow.push(...s));
+check("one suggestion per address", offeredNow.filter((x) => x.content === "https://d.example/").length === 1);
+await chrome.omnibox.onInputEntered.fire(offeredNow[0].content); // pick the suggestion shown
 await tick();
 check("Enter on an open tab switches to it and its window", tabs.find((t) => t.id === 4).active === true && focusedWins.at(-1) === 2);
+const before2 = tabs.length;
+await chrome.omnibox.onInputEntered.fire("https://d.ex"); // typed, not picked: a search first
+await tick();
+check("typed text that matches is a search, not an address: the most recent match", tabs.length === before2 && tabs.find((t) => t.id === 50).active === true);
 await chrome.omnibox.onInputEntered.fire("gam");
 await tick();
 const reopened = tabs.at(-1);
