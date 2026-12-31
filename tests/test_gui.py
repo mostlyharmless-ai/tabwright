@@ -217,6 +217,8 @@ def test_gui_get_without_a_gui_says_so(tmp_path, monkeypatch, capsys):
         cli.main(["gui", "get"])
     with pytest.raises(SystemExit, match="needs a session file"):
         cli.main(["gui", "stage"])
+    with pytest.raises(SystemExit, match="cannot read"):
+        cli.main(["gui", "stage", str(tmp_path / "missing.json")])
 
 
 def test_a_broken_qtnetwork_costs_the_port_not_the_gui(app, tmp_path, monkeypatch):

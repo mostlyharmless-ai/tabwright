@@ -398,7 +398,10 @@ def cmd_gui_port(a):
         return
     if not a.file:
         raise SystemExit("gui stage needs a session file, or - for stdin")
-    text = sys.stdin.read() if a.file == "-" else Path(a.file).read_text()
+    try:
+        text = sys.stdin.read() if a.file == "-" else Path(a.file).read_text()
+    except OSError as e:
+        raise SystemExit(f"gui stage: cannot read {a.file}: {e.strerror}") from None
     s = model.loads(text)
     if not isinstance(s, model.Session):
         raise SystemExit(f"gui stage needs a session, got a {type(s).__name__.lower()}")
