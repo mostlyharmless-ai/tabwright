@@ -26,10 +26,12 @@ const chrome = {
     onCreated: ev(), onUpdated: ev(),
   },
   idle: { setDetectionInterval: () => {}, queryState: async () => "active", onStateChanged: ev() },
+  storage: { local: { get: async () => ({}), set: async () => {} } },
+  omnibox: { setDefaultSuggestion: () => {}, onInputChanged: ev(), onInputEntered: ev() },
   management: {},
 };
 const setIntervalUnref = (f, ms) => setInterval(f, ms).unref(); // the poll must not keep node alive
-vm.runInNewContext(src, { chrome, console, setTimeout, setInterval: setIntervalUnref, Date });
+vm.runInNewContext(src, { chrome, console, setTimeout, setInterval: setIntervalUnref, Date, URL });
 const tick = () => new Promise((r) => setTimeout(r, 5));
 await tick();
 chrome.tabs.onActivated.fire({ tabId: 2, windowId: 1 }); // while the sync waits on its group query

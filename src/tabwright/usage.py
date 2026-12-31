@@ -85,23 +85,27 @@ def events(key: str) -> Iterator[dict]:
 
 
 def norm(url: str) -> str:
-    """The page a URL shows: no fragment, trailing slash or utm_* parameters; host lower-cased."""
+    """The page a URL shows: no trailing slash or utm_* parameters, host lower-cased, and no
+    fragment unless it is a route (#/… or #!…), which names a page in a one-page app."""
     s = urlsplit(url)
     q = [(k, v) for k, v in parse_qsl(s.query, keep_blank_values=True) if not k.startswith("utm_")]
     host = s.netloc.lower().removeprefix("www.")
-    return f"{s.scheme}://{host}{s.path.rstrip('/')}" + (f"?{urlencode(q)}" if q else "")
+    route = f"#{s.fragment}" if s.fragment[:1] in ("/", "!") else ""
+    return f"{s.scheme}://{host}{s.path.rstrip('/')}" + (f"?{urlencode(q)}" if q else "") + route
 
 
 @dataclass
 class Page:
-    url: str
+    url: str  # the key, from norm(): not always an address that reopens the page
     title: str = ""
     last_used: int | None = None  # ms since epoch
     uses: int = 0  # times it became the page looked at
     focus_ms: int = 0  # time spent looking at it
     score: float = 0.0  # see the module doc
-    group: dict | None = None  # {title, color} of the group it was last in, None when loose
+    group: dict | None = None  # {title, color} of the group it was last in; None if never in one
+    closed: int | None = None  # when its last tab closed; None if it is open at the end of the log
     extra: dict = field(default_factory=dict)
+    address: str = ""  # the last full address it was seen at: the one to reopen
 
 
 def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
@@ -123,9 +127,19 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         key = norm(info["url"])
         p = pages.setdefault(key, Page(key))
         p.title = info.get("title") or p.title
-        g = groups.get(info.get("group", -1))
-        p.group = {"title": g["title"], "color": g["color"]} if g else None
+        p.address = info["url"]
+        if g := groups.get(info.get("group", -1)):  # loose keeps the group it last occupied
+            p.group = {"title": g["title"], "color": g["color"]}
         return p
+
+    # page -> the group it was last seen in while open: an id within this browser session, frozen
+    # to {title, color} at each sync, since ids mean nothing across sessions
+    page_group: dict[str, int | dict] = {}
+
+    def note_group(tab: int) -> None:
+        info = tabs.get(tab, {})
+        if info.get("url") and info.get("group", -1) != -1:
+            page_group[norm(info["url"])] = info["group"]
 
     def end(at: int) -> None:
         """Count the current look up to ``at`` (at most CAP_MS: a gap in the log is no look) and stop it."""
@@ -154,7 +168,15 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         ev = e.get("ev")
         if ev == "sync":
             end(t)  # a sync follows a gap (a restart, a reconnect): count up to it, capped
+            for k, v in list(page_group.items()):
+                if isinstance(v, int):
+                    if g := groups.get(v):
+                        page_group[k] = {"title": g["title"], "color": g["color"]}
+                    else:
+                        del page_group[k]
             tabs = {x["tab"]: x for x in e.get("tabs", [])}
+            for tab in tabs:
+                note_group(tab)
             groups = {g["group"]: g for g in e.get("groups", [])}
             active = {x["win"]: x["tab"] for x in e.get("tabs", []) if x.get("active")}
             focused, idle = e.get("focused"), e.get("idle", "active") != "active"
@@ -179,6 +201,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
                 **tabs.get(e["tab"], {}),
                 **{k: e[k] for k in ("url", "title", "group") if k in e},
             }
+            note_group(e["tab"])
         elif ev == "replace":
             old = tabs.get(e["old"], {})
             if cur and cur[0] == e["old"]:
@@ -189,16 +212,26 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             tabs.pop(e["old"], None)
             tabs[e["tab"]] = {**old, **{k: e[k] for k in ("url", "title", "group") if k in e}}
             active = {w: e["tab"] if a == e["old"] else a for w, a in active.items()}
+            note_group(e["tab"])
         elif ev == "group":
             tabs.setdefault(e["tab"], {})["group"] = e.get("group", -1)
+            note_group(e["tab"])
         elif ev == "groupinfo":
             groups[e["group"]] = {"title": e.get("title", ""), "color": e.get("color", "grey")}
         elif ev == "close":
             if cur and cur[0] == e["tab"]:
                 end(t)
+            if p := page(e["tab"]):
+                p.closed = t  # a later close overwrites it; a page open at the end is not closed
+                v = page_group.get(p.url)  # the group the page last occupied
+                if g := (groups.get(v) if isinstance(v, int) else v):
+                    p.group = {"title": g["title"], "color": g["color"]}
             tabs.pop(e["tab"], None)
             active = {w: a for w, a in active.items() if a != e["tab"]}
         settle(t)
     if cur:  # still being looked at: count up to now
         end(now)
+    for x in tabs.values():  # open now: not closed, whatever its history
+        if x.get("url") and (p := pages.get(norm(x["url"]))):
+            p.closed = None
     return pages

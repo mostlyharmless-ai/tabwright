@@ -1,6 +1,11 @@
 import json
 import os
+import shutil
+import subprocess
 import threading
+from pathlib import Path
+
+import pytest
 
 from tabwright import cli, library, model, native_host, usage
 from tabwright.mcp_server import _parse, _why_not_read
@@ -221,20 +226,15 @@ def test_a_replaced_tab_carries_on_under_its_new_id():
     assert (d.uses, d.focus_ms, d.last_used, d.group) == (1, 5 * S, 9 * S, {"title": "work", "color": "blue"})
 
 
-def test_companion_reports_usage_in_a_stub_browser():
+@pytest.mark.parametrize("harness", ["companion_usage.mjs", "companion_recall.mjs"])
+def test_companion_in_a_stub_browser(harness):
     """Runs the real background.js under Node against a stubbed `chrome`; see tests/js."""
-    import shutil
-    import subprocess
-    from pathlib import Path
-
-    import pytest
-
     if not shutil.which("node"):
         pytest.skip("node is not installed")
     here = Path(__file__).parent
     ext = here.parent / "src/tabwright/extension/background.js"
     r = subprocess.run(
-        ["node", str(here / "js/companion_usage.mjs"), str(ext)],
+        ["node", str(here / "js" / harness), str(ext)],
         check=False,
         capture_output=True,
         text=True,
@@ -355,3 +355,171 @@ def test_cull_decides_on_the_exact_score(tmp_path, monkeypatch, capsys):
     )
     r = tools.cull(s.windows[0], session=s, min_score=0.00001)  # 196 days: about 0.00006
     assert r["count"] == 0
+
+
+def test_recent_lists_closed_pages_with_their_last_group(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    for e in [
+        sync(now - 3600 * S, active=2),
+        {"t": now - 3000 * S, "ev": "close", "tab": 1},  # A, in "work"
+        {
+            "t": now - 2000 * S,
+            "ev": "url",
+            "tab": 5,
+            "win": 1,
+            "url": "https://a.example/x",
+            "title": "A",
+            "group": -1,
+        },
+        {"t": now - 1000 * S, "ev": "close", "tab": 5},  # A again, reopened loose: still "work"
+        {
+            "t": now - 950 * S,
+            "ev": "url",
+            "tab": 7,
+            "win": 1,
+            "url": "https://b.example/",
+            "title": "B",
+            "group": -1,
+        },
+        {"t": now - 900 * S, "ev": "close", "tab": 2},  # B, never grouped: still open in tab 7
+        {"t": now - 800 * S, "ev": "close", "tab": 7},  # now B is closed
+        {
+            "t": now - 100 * S,
+            "ev": "url",
+            "tab": 6,
+            "win": 1,
+            "url": "https://b.example",
+            "title": "B",
+            "group": -1,
+        },
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    assert [(r["url"], r["group"] and r["group"]["title"]) for r in rows] == [
+        ("https://a.example/x", "work")
+    ]  # B is open again
+    assert rows[0]["closed"] == now - 1000 * S
+    cli.main(["recent", "zzz"])
+    assert capsys.readouterr().out == ""
+    assert _why_not_read(_parse(["recent", "a"])) is None
+
+
+def test_recent_keeps_a_background_tabs_group_and_sees_replacements(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    for e in [
+        sync(now - 3600 * S, active=1),
+        {
+            "t": now - 3000 * S,
+            "ev": "url",
+            "tab": 8,
+            "win": 1,
+            "url": "https://bg.example",
+            "title": "BG",
+            "group": 7,
+        },
+        {"t": now - 2900 * S, "ev": "group", "tab": 8, "group": -1},  # ungrouped before ever being looked at
+        {"t": now - 2800 * S, "ev": "close", "tab": 8},
+        {"t": now - 2000 * S, "ev": "close", "tab": 2},  # B closed...
+        {
+            "t": now - 1000 * S,
+            "ev": "replace",
+            "old": 1,
+            "tab": 9,
+            "win": 1,
+            "url": "https://b.example",
+            "title": "B",
+        },
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    assert [(r["url"], r["group"] and r["group"]["title"]) for r in rows] == [
+        ("https://bg.example", "work")
+    ]  # B is open again
+
+
+def test_recent_keeps_a_group_by_name_across_browser_sessions(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    restart = sync(now - 2000 * S, active=2)
+    restart["groups"] = [{"group": 7, "title": "shopping", "color": "red"}]  # a new session reuses id 7
+    restart["tabs"] = [x for x in restart["tabs"] if x["tab"] != 1]  # A stays closed
+    for e in [
+        sync(now - 3600 * S, active=2),  # A open in work (id 7)
+        {"t": now - 3000 * S, "ev": "close", "tab": 1},
+        restart,
+        {
+            "t": now - 1500 * S,
+            "ev": "url",
+            "tab": 5,
+            "win": 1,
+            "url": "https://a.example/x",
+            "title": "A",
+            "group": -1,
+        },
+        {"t": now - 1000 * S, "ev": "close", "tab": 5},  # reopened loose and closed again
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    assert rows[0]["url"] == "https://a.example/x" and rows[0]["group"]["title"] == "work"
+
+
+def test_recent_keeps_a_page_reopened_then_navigated_away_from(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    for e in [
+        sync(now - 3600 * S, active=2),
+        {"t": now - 3000 * S, "ev": "close", "tab": 1},  # A closed
+        {
+            "t": now - 2000 * S,
+            "ev": "url",
+            "tab": 5,
+            "win": 1,
+            "url": "https://a.example/x",
+            "title": "A",
+            "group": -1,
+        },
+        {
+            "t": now - 1000 * S,
+            "ev": "url",
+            "tab": 5,
+            "win": 1,
+            "url": "https://z.example",
+            "title": "Z",
+            "group": -1,
+        },
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    assert [r["url"] for r in rows] == ["https://a.example/x"]  # not open any more: still recent
+
+
+def test_recent_gives_the_address_that_reopens_the_page(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    route = "https://www.docs.example/#/documents/123"
+    for e in [
+        sync(now - 3600 * S, active=2),
+        {"t": now - 3000 * S, "ev": "url", "tab": 5, "win": 1, "url": route, "title": "Doc", "group": -1},
+        {"t": now - 2000 * S, "ev": "close", "tab": 5},
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "documents", "--json"])
+    assert [r["url"] for r in json.loads(capsys.readouterr().out)] == [route]
+
+
+def test_a_hash_route_names_a_page_and_an_anchor_does_not():
+    assert usage.norm("https://docs.example/#/documents/123") != usage.norm(
+        "https://docs.example/#/documents/456"
+    )
+    assert usage.norm("https://docs.example/a#intro") == usage.norm("https://docs.example/a")

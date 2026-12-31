@@ -17,6 +17,7 @@ It works offline on the session files of a stopped browser, or live in a running
 - `tabwright mcp` serves MCP tools: `run` (read-only CLI), `snapshot` (read-only), `push` and `apply` (destructive, annotated so clients can ask the user first), plus the `tabwright://schema` resource.
 - A running GUI has an agent port: `tabwright gui get` reads its tree and `tabwright gui stage FILE` puts a proposal in it for the user to review; Undo staging steps back, and applying stays the user's button.
 - `tabwright usage --live [PATH] --json` reports when each tab was last looked at, how often, for how long and its score, from a log the companion keeps on the user's computer. `tabwright cull --live --dry-run` lists the tabs unused for 30 days that score under 1; stage it in the GUI or apply it only with the user's consent.
+- `tabwright recent [TEXT] --json` lists recently closed pages and the group each was last in. The user can reopen one with `tw TEXT` in the address bar, and a reopened tab rejoins its old group in the same window by itself.
 - Read narrowly (`find`, `list group:TITLE`), dry-run every change, and apply only with the user's consent.
 
 ## Optional

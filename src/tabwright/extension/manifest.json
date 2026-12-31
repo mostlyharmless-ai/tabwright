@@ -8,6 +8,7 @@
     "tabs",
     "tabGroups",
     "idle",
+    "storage",
     "management",
     "nativeMessaging"
   ],
@@ -22,5 +23,8 @@
       "id": "tabwright@mostlyharmless.ai",
       "strict_min_version": "139.0"
     }
+  },
+  "omnibox": {
+    "keyword": "tw"
   }
 }

@@ -474,6 +474,32 @@ def cmd_mcp(a):
     mcp_server.main()
 
 
+def cmd_recent(a):
+    import time
+
+    from tabwright import usage
+
+    now = int(time.time() * 1000)
+    q = (a.text or "").casefold()
+    pages = usage.fold(usage.events(live.key(a.browser, a.data_dir)), now)
+    rows = sorted(
+        (p for p in pages.values() if p.closed and (q in p.address.casefold() or q in p.title.casefold())),
+        key=lambda p: -p.closed,
+    )[: a.limit]
+    if a.json:
+        print(
+            json.dumps(
+                [{"url": p.address, "title": p.title, "group": p.group, "closed": p.closed} for p in rows],
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        return
+    for p in rows:
+        g = f"[{p.group['title']}]" if p.group else "(loose)"
+        print(f"{tools.ago(p.closed, now):>9}  {g}  {p.title[:60]} | {p.address[:90]}")
+
+
 def cmd_tools(a):
     for t in tools.REGISTRY.values():
         print(
@@ -571,6 +597,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("delete", help="delete a named set")
     p.add_argument("name")
     p.set_defaults(fn=lambda a: library.delete(a.name))
+
+    p = sub.add_parser(
+        "recent", help="list recently closed pages and the group each was last in, newest first"
+    )
+    p.add_argument("--browser", "-b", default="brave")
+    p.add_argument("--data-dir", type=Path, help="Chromium user data dir (its own usage log)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("text", nargs="?", help="only pages whose URL or title contains this")
+    p.set_defaults(fn=cmd_recent)
 
     p = sub.add_parser("tools", help="list tools with their scopes")
     p.set_defaults(fn=cmd_tools)
