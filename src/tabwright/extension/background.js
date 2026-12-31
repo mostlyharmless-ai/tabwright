@@ -494,10 +494,10 @@ async function openWindows(windows) {
 // and that is not in a group already, joins that group: never across windows, and never a tab
 // the companion makes while it writes.
 const MAX_CLOSED = 1000;
-const page = (u) => { // a page's key: no fragment, no trailing slash on its path (its query untouched)
-  try {
+const page = (u) => { // a page's key: no trailing slash on its path (query untouched), no fragment
+  try { //                 unless it is a route (#/… or #!…), which names a page in a one-page app
     const x = new URL(u);
-    x.hash = "";
+    if (!/^#[/!]/.test(x.hash)) x.hash = "";
     x.pathname = x.pathname.replace(/\/$/, "");
     return x.href;
   } catch (e) {

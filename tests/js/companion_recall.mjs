@@ -172,6 +172,15 @@ for (const [id, url] of [[80, "https://q.example/?path=/"], [81, "https://q.exam
   await chrome.tabs.onUpdated.fire(id, { title: `Q${id}` }, { ...tabs.at(-1) });
   await close(id);
 }
+for (const [id, url] of [[82, "https://docs.example/#/documents/123"], [83, "https://docs.example/#/documents/456"]]) {
+  tabs.push(tab(id, 1, url, -1, `D${id}`));
+  await chrome.tabs.onUpdated.fire(id, { title: `D${id}` }, { ...tabs.at(-1) });
+}
+await close(82);
+const routed = [];
+await chrome.omnibox.onInputChanged.fire("D82", (x) => routed.push(...x));
+check("a hash route is part of the page: a closed route shows while another route is open", routed.some((x) => x.description.includes("closed")));
+tabs.splice(tabs.findIndex((t) => t.id === 83), 1);
 check("a slash inside a query is part of the page", store.closed.filter((c) => c.url.startsWith("https://q.example/")).length === 2);
 
 

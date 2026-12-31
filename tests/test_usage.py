@@ -516,3 +516,10 @@ def test_recent_gives_the_address_that_reopens_the_page(tmp_path, monkeypatch, c
         usage.append("brave", e)
     cli.main(["recent", "documents", "--json"])
     assert [r["url"] for r in json.loads(capsys.readouterr().out)] == [route]
+
+
+def test_a_hash_route_names_a_page_and_an_anchor_does_not():
+    assert usage.norm("https://docs.example/#/documents/123") != usage.norm(
+        "https://docs.example/#/documents/456"
+    )
+    assert usage.norm("https://docs.example/a#intro") == usage.norm("https://docs.example/a")

@@ -85,11 +85,13 @@ def events(key: str) -> Iterator[dict]:
 
 
 def norm(url: str) -> str:
-    """The page a URL shows: no fragment, trailing slash or utm_* parameters; host lower-cased."""
+    """The page a URL shows: no trailing slash or utm_* parameters, host lower-cased, and no
+    fragment unless it is a route (#/… or #!…), which names a page in a one-page app."""
     s = urlsplit(url)
     q = [(k, v) for k, v in parse_qsl(s.query, keep_blank_values=True) if not k.startswith("utm_")]
     host = s.netloc.lower().removeprefix("www.")
-    return f"{s.scheme}://{host}{s.path.rstrip('/')}" + (f"?{urlencode(q)}" if q else "")
+    route = f"#{s.fragment}" if s.fragment[:1] in ("/", "!") else ""
+    return f"{s.scheme}://{host}{s.path.rstrip('/')}" + (f"?{urlencode(q)}" if q else "") + route
 
 
 @dataclass
