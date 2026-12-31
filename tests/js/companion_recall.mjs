@@ -130,6 +130,11 @@ groups.push({ id: 40, windowId: 9, title: "reading", color: "red" }); // a priva
 wins.push({ id: 9, focused: false, incognito: true });
 await chrome.windows.onCreated.fire({ id: 9, incognito: true });
 
+// the user groups the tab while homing looks up its old group
+chrome.tabGroups.query = ((q0) => async (q) => { const r = await q0(q); if (q && q.windowId === 1 && racing) { racing = false; tabs.find((t) => t.id === 71).groupId = 9; await chrome.tabs.onUpdated.fire(71, { groupId: 9 }, { ...tabs.find((t) => t.id === 71) }); } return r; })(chrome.tabGroups.query);
+let racing = true;
+await fresh(71, 1, "https://a.example/");
+check("a group chosen by hand while homing looked it up stands", !grouped.some(([t]) => t === 71));
 const born = tab(70, 1, "chrome://newtab/", 7); // a blank tab made inside work...
 tabs.push(born);
 await chrome.tabs.onCreated.fire({ ...born });

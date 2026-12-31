@@ -101,7 +101,7 @@ class Page:
     focus_ms: int = 0  # time spent looking at it
     score: float = 0.0  # see the module doc
     group: dict | None = None  # {title, color} of the group it was last in; None if never in one
-    closed: int | None = None  # when its tab was last closed, None while it is open again
+    closed: int | None = None  # when its last tab closed; None if it is open at the end of the log
     extra: dict = field(default_factory=dict)
 
 
@@ -137,11 +137,6 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         if info.get("url") and info.get("group", -1) != -1:
             page_group[norm(info["url"])] = info["group"]
 
-    def reopen(urls) -> None:
-        for u in urls:
-            if u and (p := pages.get(norm(u))):
-                p.closed = None
-
     def end(at: int) -> None:
         """Count the current look up to ``at`` (at most CAP_MS: a gap in the log is no look) and stop it."""
         nonlocal cur
@@ -176,7 +171,6 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
                     else:
                         del page_group[k]
             tabs = {x["tab"]: x for x in e.get("tabs", [])}
-            reopen(x.get("url") for x in tabs.values())
             for tab in tabs:
                 note_group(tab)
             groups = {g["group"]: g for g in e.get("groups", [])}
@@ -199,14 +193,12 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             old = tabs.get(e["tab"], {}).get("url")
             if cur and cur[0] == e["tab"] and "url" in e and (not old or norm(old) != norm(e["url"])):
                 end(t)  # the page looked at changed: settle() starts a look at the new one
-            reopen([e.get("url")])
             tabs[e["tab"]] = {
                 **tabs.get(e["tab"], {}),
                 **{k: e[k] for k in ("url", "title", "group") if k in e},
             }
             note_group(e["tab"])
         elif ev == "replace":
-            reopen([e.get("url")])
             old = tabs.get(e["old"], {})
             if cur and cur[0] == e["old"]:
                 if old.get("url") and norm(old["url"]) == norm(e.get("url", "")):
@@ -237,4 +229,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         settle(t)
     if cur:  # still being looked at: count up to now
         end(now)
+    for x in tabs.values():  # open now: not closed, whatever its history
+        if x.get("url") and (p := pages.get(norm(x["url"]))):
+            p.closed = None
     return pages

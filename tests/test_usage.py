@@ -469,3 +469,35 @@ def test_recent_keeps_a_group_by_name_across_browser_sessions(tmp_path, monkeypa
     cli.main(["recent", "--json"])
     rows = json.loads(capsys.readouterr().out)
     assert rows[0]["url"] == "https://a.example/x" and rows[0]["group"]["title"] == "work"
+
+
+def test_recent_keeps_a_page_reopened_then_navigated_away_from(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = 1_767_225_600_000
+    monkeypatch.setattr("time.time", lambda: now / 1000)
+    for e in [
+        sync(now - 3600 * S, active=2),
+        {"t": now - 3000 * S, "ev": "close", "tab": 1},  # A closed
+        {
+            "t": now - 2000 * S,
+            "ev": "url",
+            "tab": 5,
+            "win": 1,
+            "url": "https://a.example/x",
+            "title": "A",
+            "group": -1,
+        },
+        {
+            "t": now - 1000 * S,
+            "ev": "url",
+            "tab": 5,
+            "win": 1,
+            "url": "https://z.example",
+            "title": "Z",
+            "group": -1,
+        },
+    ]:
+        usage.append("brave", e)
+    cli.main(["recent", "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    assert [r["url"] for r in rows] == ["https://a.example/x"]  # not open any more: still recent

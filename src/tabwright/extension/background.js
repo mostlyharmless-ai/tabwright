@@ -524,6 +524,7 @@ async function writing(fn) {
   }
 }
 const fresh = new Set(); // new tabs whose first web page decides their group
+const touched = new Set(); // tabs whose group changed while homing looked them up
 chrome.tabs.onCreated.addListener((t) => {
   remember(t);
   // a tab that arrives showing a page (a restored or unloaded one) is not fresh: homing it would
@@ -533,11 +534,15 @@ chrome.tabs.onCreated.addListener((t) => {
 });
 chrome.tabs.onUpdated.addListener((tabId, info, t) => {
   remember(t);
-  if (info.groupId !== undefined) fresh.delete(tabId); // grouped or ungrouped by hand: the user chose
+  if (info.groupId !== undefined) { // grouped or ungrouped by hand: the user chose
+    fresh.delete(tabId);
+    touched.add(tabId);
+  }
   if (info.url && web(info.url) && fresh.delete(tabId)) home(t, info.url).catch(() => {});
 });
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   fresh.delete(tabId);
+  touched.delete(tabId);
   const k = known.get(tabId);
   known.delete(tabId);
   if (!k || !web(k.url)) return;
@@ -559,10 +564,14 @@ const lastGroup = async (url) =>
   groupInfo.get(pageGroup.get(page(url))) || (await closedReady, closed.find((c) => page(c.url) === page(url))?.group);
 async function home(t, url) {
   if (grouped(t.groupId)) return; // opened inside a group: it stays
+  touched.delete(t.id);
   const g = await lastGroup(url);
   if (!g || !g.title) return; // an untitled group cannot be told apart by its title
   const gs = (await chrome.tabGroups.query({ windowId: t.windowId })).filter((x) => x.title === g.title);
-  if (gs.length === 1) await chrome.tabs.group({ tabIds: t.id, groupId: gs[0].id }); // gone or ambiguous: left loose
+  if (gs.length !== 1) return; // gone or ambiguous: left loose
+  const now = await chrome.tabs.get(t.id).catch(() => null);
+  if (!now || touched.has(t.id) || grouped(now.groupId)) return; // the user chose while we looked
+  await chrome.tabs.group({ tabIds: t.id, groupId: gs[0].id });
 }
 
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
