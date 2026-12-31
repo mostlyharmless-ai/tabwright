@@ -509,7 +509,9 @@ class MainWindow(QMainWindow):
     def load_live(self):
         b = self.browser.currentText()
         try:
-            self.set_session(adapters.get(b).read_profile(b, self.profile.text(), self.data_dir), "profile")
+            s = adapters.get(b).read_profile(b, self.profile.text(), self.data_dir)
+            s.extra["usage_key"] = live.key(b, self.data_dir)  # the same profile's usage log
+            self.set_session(s, "profile")
         except SystemExit as e:
             self.status(str(e))
 

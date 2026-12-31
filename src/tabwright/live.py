@@ -82,6 +82,7 @@ def _id(t: model.Tab):
 def snapshot(browser: str = "brave", data_dir: Path | None = None) -> model.Session:
     s = model.from_dict(request("snapshot", browser, data_dir))
     s.browser = browser
+    s.extra["usage_key"] = key(browser, data_dir)  # which usage log is this browser's
     # The tabs this snapshot saw: apply refuses to close a tab that is not among them.
     s.extra["seen"] = [_id(t) for t in s.tabs()]
     return s

@@ -16,6 +16,7 @@ It works offline on the session files of a stopped browser, or live in a running
 - `tabwright schema` prints the model's JSON Schema and the full command contract (sources, sinks, tools, exit codes).
 - `tabwright mcp` serves MCP tools: `run` (read-only CLI), `snapshot` (read-only), `push` and `apply` (destructive, annotated so clients can ask the user first), plus the `tabwright://schema` resource.
 - A running GUI has an agent port: `tabwright gui get` reads its tree and `tabwright gui stage FILE` puts a proposal in it for the user to review; Undo staging steps back, and applying stays the user's button.
+- `tabwright usage --live [PATH] --json` reports when each tab was last looked at, how often and for how long, from a log the companion keeps on the user's computer.
 - Read narrowly (`find`, `list group:TITLE`), dry-run every change, and apply only with the user's consent.
 
 ## Optional

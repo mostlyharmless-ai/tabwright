@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Usage
+- The companion keeps a log of which tabs you use: the host appends what the active tab
+  of the focused window is, while you are not idle, with page loads, group changes and
+  closes, to `~/.local/share/tabwright/usage/` (yours only, never sent anywhere; private
+  windows are left out). `tabwright usage [PATH]` reports, for each tab, when it was last
+  looked at, how often and for how long, oldest first; `--json` for the data, and `run`
+  over MCP. Live snapshots carry each tab's `lastAccessed` from the browser, so tabs have a
+  last-used date from the first day. The companion asks for one more permission, `idle`.
+  Reload it after upgrading.
+
 ## 0.3.0 (2026-12-31)
 
 An agent port to stage proposals in the GUI, a simpler GUI layout, a dry run that counts the
