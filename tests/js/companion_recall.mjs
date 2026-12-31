@@ -177,14 +177,14 @@ check("a slash inside a query is part of the page", store.closed.filter((c) => c
 
 const shown = [];
 await chrome.omnibox.onInputChanged.fire("example", (s) => shown.push(...s));
-const kinds = shown.map((s) => (s.description.includes("· open") ? "open" : "closed"));
+const kinds = shown.map((s) => (s.description.includes(" open ·") ? "open" : "closed"));
 const firstClosed = kinds.includes("closed") ? kinds.indexOf("closed") : kinds.length; // eight open matches can fill the list
 check("tw lists open tabs first, then closed ones not open",
   firstClosed > 0 && kinds.slice(firstClosed).every((k) => k === "closed") && !shown.slice(firstClosed).some((x) => x.content === "https://a.example/"));
 shown.length = 0;
 await chrome.omnibox.onInputChanged.fire("gam", (s) => shown.push(...s));
 check("tw finds a closed tab, with its group and age", shown.length === 1 && shown[0].content === "https://c.example/" &&
-  shown[0].description.includes("[reading]") && /closed \dm ago/.test(shown[0].description));
+  shown[0].description.includes("[reading] closed") && /closed \dm ago/.test(shown[0].description));
 shown.length = 0;
 await chrome.omnibox.onInputChanged.fire("<b>&", (s) => shown.push(...s));
 check("suggestions escape markup", shown.every((s) => !s.description.includes("<b>")));
@@ -204,6 +204,15 @@ await chrome.omnibox.onInputEntered.fire(offeredAgain[0].content);
 await tick();
 check("a suggestion whose tab moved on switches to another copy of its page", tabs.find((t) => t.id === 50).active === true);
 tabs.find((t) => t.id === 4).url = "https://d.example/";
+tabs.push(tab(95, 1, "https://www.google.com/search?q=x&client=brave", -1, "x - Google Search")); // "brave" only in the query
+tabs.push(tab(96, 1, "https://zulu.example/", -1, "Brave settings guide")); // in the title
+tabs.push(tab(97, 1, "https://brave.example/", -1, "Some page")); // in the site
+tabs.find((t) => t.id === 97).lastAccessed = 10_000; // the most recent: still after a title match
+const ranked = [];
+await chrome.omnibox.onInputChanged.fire("brave", (s) => ranked.push(...s));
+check("title matches first, then site and path; the query string is not searched",
+  ranked.map((x) => x.content).join() === "https://zulu.example/,https://brave.example/");
+check("the group and state lead the description", ranked[0].description.startsWith("<dim>loose open ·</dim> Brave settings"));
 const before2 = tabs.length;
 await chrome.omnibox.onInputEntered.fire("https://d.ex"); // typed, not picked: a search first
 await tick();

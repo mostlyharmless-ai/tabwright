@@ -601,15 +601,26 @@ function ago(ms) {
 }
 async function recall(text) {
   const q = text.trim().toLowerCase();
-  const hit = (x) => `${x.title || ""} ${x.url || ""}`.toLowerCase().includes(q);
+  const site = (u) => { // what a person reads in an address: host and path, not the query string
+    try {
+      const x = new URL(u);
+      return x.host + x.pathname;
+    } catch (e) {
+      return u || "";
+    }
+  };
+  // 2: the title matches; 1: only the site and path do; 0: no match
+  const qs = q.replace(/^https?:\/\//, ""); // typed with its scheme, an address still matches its site
+  const score = (x) => ((x.title || "").toLowerCase().includes(q) ? 2 : site(x.url).toLowerCase().includes(qs) ? 1 : 0);
   const open = (await chrome.tabs.query({})).filter((t) => !t.incognito && web(t.url));
   const openPages = new Set(open.map((t) => page(t.url)));
   await closedReady;
+  const rank = (xs, when) => xs.map((x) => [score(x), when(x), x]).filter(([s]) => s).sort((a, b) => b[0] - a[0] || b[1] - a[1]).map(([, , x]) => x);
   return [
-    ...open.filter(hit).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0)).map((t) => ({
+    ...rank(open, (t) => t.lastAccessed || 0).map((t) => ({
       url: t.url, title: t.title || t.url, where: groupInfo.get(t.groupId)?.title, when: "open", tab: t.id,
     })),
-    ...closed.filter((c) => hit(c) && !openPages.has(page(c.url))).map((c) => ({
+    ...rank(closed.filter((c) => !openPages.has(page(c.url))), (c) => c.t).map((c) => ({
       url: c.url, title: c.title || c.url, where: c.group?.title, when: `closed ${ago(c.t)} ago`,
     })),
   ];
@@ -630,7 +641,8 @@ chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
   offered = new Map(shown.map((m) => [m.url, m]));
   suggest(shown.map((m) => ({
     content: m.url,
-    description: `${esc(m.title)} <dim>— ${m.where ? "[" + esc(m.where) + "]" : "loose"} · ${m.when}</dim> <url>${esc(m.url)}</url>`,
+    // group and state first: a long title would push them out of sight
+    description: `<dim>${m.where ? "[" + esc(m.where) + "]" : "loose"} ${m.when} ·</dim> ${esc(m.title)} <url>${esc(m.url)}</url>`,
   })));
 });
 chrome.omnibox.onInputEntered.addListener(async (text) => {
