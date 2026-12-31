@@ -364,6 +364,9 @@ def cmd_schema(a):
 def cmd_gui(a):
     import os
 
+    if a.action:
+        return cmd_gui_port(a)
+
     # A conda interpreter resolves libxkbcommon to conda's copy, whose compiled-in xkb path is usually
     # missing; point it at the system keyboard config unless the caller already chose one.
     if "XKB_CONFIG_ROOT" not in os.environ and os.path.isdir("/usr/share/X11/xkb"):
@@ -373,6 +376,32 @@ def cmd_gui(a):
     except ImportError:
         raise SystemExit("PySide6 not installed: pip install 'tabwright[gui]'") from None
     raise SystemExit(gui.main([]))
+
+
+def cmd_gui_port(a):
+    """`gui get` prints the running GUI's tree; `gui stage FILE|-` loads a session into it."""
+    from tabwright import gui_port
+
+    if a.action == "get":
+        if a.file:
+            raise SystemExit("gui get takes no file")
+        reply = gui_port.request({"op": "get"})
+        s = model.from_dict(reply["session"])
+        if a.json:
+            sys.stdout.write(model.dumps(s))
+        else:
+            print(tree(s))
+        if reply.get("staged"):
+            print(f"{reply['staged']} staged tree(s) can be undone in the GUI", file=sys.stderr)
+        return
+    if not a.file:
+        raise SystemExit("gui stage needs a session file, or - for stdin")
+    text = sys.stdin.read() if a.file == "-" else Path(a.file).read_text()
+    s = model.loads(text)
+    if not isinstance(s, model.Session):
+        raise SystemExit(f"gui stage needs a session, got a {type(s).__name__.lower()}")
+    reply = gui_port.request({"op": "stage", "session": model.to_dict(s), "note": a.note})
+    print(f"staged in the GUI: {reply['windows']} windows, {reply['tabs']} tabs", file=sys.stderr)
 
 
 def cmd_push(a):
@@ -581,7 +610,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.set_defaults(fn=cmd_mcp)
 
-    p = sub.add_parser("gui", help="open the desktop GUI (needs the gui extra)")
+    p = sub.add_parser(
+        "gui",
+        help="open the desktop GUI (needs the gui extra); `gui get` and `gui stage FILE|-` talk to a running one",
+    )
+    p.add_argument("action", nargs="?", choices=["get", "stage"])
+    p.add_argument("file", nargs="?", help="with stage: a model-JSON session file, or - for stdin")
+    p.add_argument("--json", action="store_true", help="with get: print the model JSON")
+    p.add_argument("--note", default="", help="with stage: a line shown in the GUI's status bar")
     p.set_defaults(fn=cmd_gui)
 
     p = sub.add_parser("stop", help="stop the browser")

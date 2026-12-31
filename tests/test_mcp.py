@@ -99,6 +99,16 @@ async def test_run_is_read_only_and_apply_does_the_rest(tmp_path, monkeypatch):
         for blocked in (["gui"], ["mcp"], ["--", "gui"], ["--", "mcp"]):
             assert (await call("apply", blocked))["code"] == 1
             assert (await call("run", blocked))["code"] == 1
+        # the GUI port: `gui get` is a read, `gui stage` a change; neither starts a GUI
+        monkeypatch.setenv("TABWRIGHT_GUI_SOCKET", str(tmp_path / "none.sock"))
+        r = await call("run", ["gui", "get"])
+        assert r["code"] == 1 and "no tabwright gui is listening" in r["stderr"]
+        r = await call("run", ["gui", "stage", "-"])
+        assert r["code"] == 1 and "replaces the running GUI's tree" in r["stderr"]
+        staged = tmp_path / "staged.json"
+        staged.write_text(model.dumps(sample()))
+        r = await call("apply", ["gui", "stage", str(staged)])
+        assert r["code"] == 1 and "no tabwright gui is listening" in r["stderr"]
 
 
 def test_snapshot_prefers_live_and_says_its_source(tmp_path, monkeypatch):

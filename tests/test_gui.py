@@ -113,3 +113,80 @@ def test_main_tree_acts_on_the_named_twin(app, monkeypatch):
     assert s.windows[0].items[1].tabs == [] and [
         t.url for t in s.windows[0].items if isinstance(t, model.Tab)
     ] == ["https://x/", "https://y/", "https://x/"]
+
+
+def _ask(w, msg, path):
+    """Send one port request from a thread while this thread runs Qt's events, as the GUI would."""
+    import threading
+    import time
+
+    from tabwright import gui_port
+
+    out = {}
+
+    def go():
+        try:
+            out["reply"] = gui_port.request(msg, path, timeout=5)
+        except SystemExit as e:
+            out["error"] = str(e)
+
+    t = threading.Thread(target=go)
+    t.start()
+    deadline = time.time() + 10
+    while t.is_alive() and time.time() < deadline:
+        QApplication.processEvents()
+        t.join(0.01)
+    assert not t.is_alive(), "port request hung"
+    return out
+
+
+def test_agent_port_get_stage_and_undo(app, tmp_path):
+    path = tmp_path / "gui.sock"
+    w = MainWindow()
+    before = sample()
+    before.windows[0].items[0].extra["tabId"] = 7
+    w.set_session(before, "test")
+    assert w.start_port(path)
+
+    got = _ask(w, {"op": "get"}, path)["reply"]
+    assert got["staged"] == 0
+    s = model.from_dict(got["session"])
+    assert s.windows[0].items[0].extra["tabId"] == 7  # ids survive, so an edit can be applied live
+
+    s.windows.pop()  # the proposal: drop the second window
+    r = _ask(w, {"op": "stage", "session": model.to_dict(s), "note": "triage"}, path)["reply"]
+    assert r == {"ok": True, "windows": 1, "tabs": len(s.tabs())}
+    assert len(w.session.windows) == 1 and w.undo_stage_btn.isEnabled()
+    assert _ask(w, {"op": "get"}, path)["reply"]["staged"] == 1
+
+    w.undo_stage()
+    assert w.session is before and not w.undo_stage_btn.isEnabled()
+
+    assert "unknown op" in _ask(w, {"op": "apply"}, path)["error"]
+    assert (
+        "needs a session" in _ask(w, {"op": "stage", "session": model.to_dict(s.windows[0])}, path)["error"]
+    )
+    assert w.session is before  # refused stages change nothing
+    w.port.close()
+
+
+def test_agent_port_leaves_a_running_gui_alone(app, tmp_path):
+    path = tmp_path / "gui.sock"
+    first, second = MainWindow(), MainWindow()
+    assert first.start_port(path)
+    assert not second.start_port(path) and second.port is None
+    assert _ask(first, {"op": "get"}, path)["reply"]["ok"]  # the first still answers
+    first.port.close()
+    path.touch()  # a stale file from a GUI that died is replaced
+    assert second.start_port(path)
+    second.port.close()
+
+
+def test_gui_get_without_a_gui_says_so(tmp_path, monkeypatch, capsys):
+    from tabwright import cli
+
+    monkeypatch.setenv("TABWRIGHT_GUI_SOCKET", str(tmp_path / "none.sock"))
+    with pytest.raises(SystemExit, match="no tabwright gui is listening"):
+        cli.main(["gui", "get"])
+    with pytest.raises(SystemExit, match="needs a session file"):
+        cli.main(["gui", "stage"])

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -31,7 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from tabwright import adapters, library, live, model, tools
+from tabwright import adapters, gui_port, library, live, model, tools
 from tabwright.adapters import snss
 from tabwright.gui_library import LibraryTree, dest_list
 from tabwright.model import Group, Node, Session, Tab, Window
@@ -151,6 +152,8 @@ class MainWindow(QMainWindow):
         self.resize(1300, 850)
         self.session = Session()
         self.data_dir: Path | None = None
+        self.staged_before: list[Session] = []  # trees an agent's stage replaced, newest last
+        self.port: QLocalServer | None = None
 
         top = QHBoxLayout()
         self.browser = QComboBox()
@@ -244,6 +247,14 @@ class MainWindow(QMainWindow):
             top.addWidget(b)
             if text == "Apply to profile":
                 self.apply_btn = b
+        self.undo_stage_btn = QPushButton("Undo staging")
+        self.undo_stage_btn.clicked.connect(self.undo_stage)
+        self.undo_stage_btn.setToolTip(
+            "Put back the tree as it was before the last session an agent staged through the GUI port,\n"
+            "discarding the staged tree and any edits made to it since. Repeat to step further back."
+        )
+        self.undo_stage_btn.setEnabled(False)
+        top.addWidget(self.undo_stage_btn)
         top.addWidget(self.running)
         top.addStretch()
 
@@ -327,6 +338,72 @@ class MainWindow(QMainWindow):
         self.session = s
         self.rebuild()
         self.status(f"loaded {origin}: {len(s.windows)} windows, {len(s.tabs())} tabs")
+
+    # ------------------------------------------------------------ agent port
+    def start_port(self, path: Path | None = None) -> bool:
+        """Listen for agents (see gui_port). Refused, leaving the other GUI alone, when one
+        already answers on the path."""
+        p = str(path or gui_port.socket_path())
+        probe = QLocalSocket()
+        probe.connectToServer(p)
+        if probe.waitForConnected(300):
+            probe.disconnectFromServer()
+            self.status(f"agent port not started: another tabwright gui listens on {p}")
+            return False
+        QLocalServer.removeServer(p)  # a stale socket file left by a GUI that died
+        self.port = QLocalServer(self)
+        self.port.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+        if not self.port.listen(p):
+            self.status(f"agent port not started: {self.port.errorString()}")
+            self.port = None
+            return False
+        self.port.newConnection.connect(self._port_accept)
+        return True
+
+    def _port_accept(self):
+        while self.port and self.port.hasPendingConnections():
+            conn = self.port.nextPendingConnection()
+            buf = bytearray()
+
+            def read(conn=conn, buf=buf):
+                buf += bytes(conn.readAll().data())
+                if not buf.endswith(b"\n"):
+                    return
+                try:
+                    reply = self.port_handle(json.loads(buf))
+                except Exception as e:  # noqa: BLE001 - any bad request is answered, not raised
+                    reply = {"ok": False, "error": str(e)}
+                conn.write(json.dumps(reply).encode() + b"\n")
+                conn.flush()
+                conn.disconnectFromServer()
+
+            conn.readyRead.connect(read)
+            conn.disconnected.connect(conn.deleteLater)
+
+    def port_handle(self, msg: dict) -> dict:
+        op = msg.get("op")
+        if op == "get":
+            return {"ok": True, "session": model.to_dict(self.session), "staged": len(self.staged_before)}
+        if op == "stage":
+            s = model.from_dict(msg["session"])
+            if not isinstance(s, Session):
+                raise ValueError(f"stage needs a session, got a {type(s).__name__.lower()}")
+            self.staged_before.append(self.session)
+            self.set_session(s, "staged by agent")
+            self.undo_stage_btn.setEnabled(True)
+            note = f": {msg['note']}" if msg.get("note") else ""
+            self.status(
+                f"staged by agent{note}: {len(s.windows)} windows, {len(s.tabs())} tabs. "
+                "Review, then Apply (bridge), or Undo staging"
+            )
+            return {"ok": True, "windows": len(s.windows), "tabs": len(s.tabs())}
+        raise ValueError(f"unknown op {op!r}: expected get or stage")
+
+    def undo_stage(self):
+        if not self.staged_before:
+            return
+        self.set_session(self.staged_before.pop(), "the tree from before staging")
+        self.undo_stage_btn.setEnabled(bool(self.staged_before))
 
     def rebuild(self):
         expanded = {id(it.data(0, NODE)) for it in self.iter_items() if it.isExpanded()}
@@ -688,6 +765,7 @@ class MainWindow(QMainWindow):
 def main(argv=None) -> int:
     app = QApplication(argv or sys.argv)
     win = MainWindow()
+    win.start_port()
     win.show()
     return app.exec()
 

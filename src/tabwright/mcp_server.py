@@ -58,6 +58,8 @@ def _parse(args: list[str]):
 
 def _why_not_read(a) -> str | None:
     """Why ``run`` refuses the parsed command, or None when it only reads."""
+    if a.cmd == "gui" and a.action:
+        return None if a.action == "get" else "`gui stage` replaces the running GUI's tree"
     if a.cmd in _BLOCKING:
         return f"`{a.cmd}` would block this server"
     if a.cmd == "live":
@@ -123,7 +125,7 @@ def apply(args: list[str]) -> Result:
     profile, stop/start, a library change, an extension toggle, or check-urls (which requests
     every URL in scope). Dry-run first and act only on the human's word. Returns code, stdout, stderr."""
     a = _parse(args)  # the parsed command, not the first word: `-- gui` is still `gui`
-    if a and a.cmd in _BLOCKING:
+    if a and a.cmd in _BLOCKING and not (a.cmd == "gui" and a.action):
         return {"code": 1, "stdout": "", "stderr": f"`{a.cmd}` would block this server\n"}
     return _cli(args)
 
