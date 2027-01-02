@@ -129,7 +129,7 @@ session) and refuses scopes it does not apply to. `tabwright tools` lists them.
 | `find TEXT` | report | session, window, group |
 | `find-duplicates` | report | session, window, group |
 | `stats` | report | session, window, group |
-| `usage [--by group|site|page|day|hour]` | report | session, window, group (`--by`: session) |
+| `usage [--by KIND]` (group, site, page, day or hour) | report | session, window, group (`--by`: session) |
 | `export --format md\|urls` | report | session, window, group, tab |
 | `check-urls --timeout --workers` | report | session, window, group, tab |
 | `dedupe` | transform | session, window, group |
