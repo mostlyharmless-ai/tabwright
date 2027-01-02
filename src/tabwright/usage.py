@@ -164,7 +164,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
                 cuts = (parts[:1] or [[cur[1], -1, None]]) + [x for x in parts[1:] if x[0] < cur[1] + looked]
                 for i, (w, gid, title) in enumerate(cuts):
                     stop = cuts[i + 1][0] if i + 1 < len(cuts) else cur[1] + looked
-                    looks.append((w, stop - w, p.url, title or title_of(gid), i == 0))
+                    looks.append((w, stop - w, p.url, title if title is not None else title_of(gid), i == 0))
         cur = None
         parts.clear()
 

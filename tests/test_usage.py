@@ -724,3 +724,19 @@ def test_hours_split_across_a_repeated_hour(monkeypatch):
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_an_untitled_group_renamed_mid_look_keeps_its_empty_title():
+    looks = []
+    ev = sync(0, active=1)
+    ev["groups"] = [{"group": 7, "title": "", "color": "blue"}]
+    usage.fold(
+        [
+            ev,
+            {"t": 60 * S, "ev": "groupinfo", "group": 7, "title": "named", "color": "blue"},
+            {"t": 120 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [g for *_, g, _ in looks] == [""]
