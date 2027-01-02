@@ -1,32 +1,35 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2027-01-01)
+
+Tabwright now learns which tabs you use, offers to close the ones you don't, and brings
+closed tabs back into their groups. Reload the companion after upgrading: it asks for two
+more permissions, `idle` and `storage`, and registers the `tw` keyword.
 
 ### Usage
-- **Recall**: type `tw` and part of a title or address in the address bar to list matching
-  open tabs, then recently closed ones with the group each was in; Enter switches to an open
-  tab or reopens a closed one in its old group, in that group's window. Tabs a `cull` closed
-  are in the list, so a cull is one `tw` from undone.
-- **Homing**: a new tab whose page was last in a group of the same window joins that group;
-  never across windows, never a tab that opened inside a group or that the companion opens
-  while writing. `tabwright recent [TEXT]` lists closed pages and their groups for agents. The
-  companion asks for one more permission, `storage`, and registers the `tw` keyword.
-- A score per tab: each look counts a minute plus its length, halved for every 14 days
-  since. `usage` reports it, and the GUI shows when each tab was last used in a new
-  **Last used** column (hover for looks, time and score).
-- `tabwright cull [PATH] [--days 30] [--min-score 1] [--keep GROUPS]` closes the tabs last
-  used at least `--days` ago that score under `--min-score`: never pinned or active tabs,
-  `--keep` groups or a window's last tab; emptied groups go too. A transform, so
-  `--dry-run`, `gui stage` and `--apply` work as for any other, and the GUI offers it on
-  right-click.
-- The companion keeps a log of which tabs you use: the host appends what the active tab
+- The companion keeps a log of which tabs you use (#47): the host appends what the active tab
   of the focused window is, while you are not idle, with page loads, group changes and
   closes, to `~/.local/share/tabwright/usage/` (yours only, never sent anywhere; private
   windows are left out). `tabwright usage [PATH]` reports, for each tab, when it was last
   looked at, how often and for how long, oldest first; `--json` for the data, and `run`
   over MCP. Live snapshots carry each tab's `lastAccessed` from the browser, so tabs have a
-  last-used date from the first day. The companion asks for one more permission, `idle`.
-  Reload it after upgrading.
+  last-used date from the first day.
+- A score per tab (#48): each look counts a minute plus its length, halved for every 14 days
+  since. `usage` reports it, and the GUI shows when each tab was last used in a new
+  **Last used** column (hover for looks, time and score).
+- `tabwright cull [PATH] [--days 30] [--min-score 1] [--keep GROUPS]` (#48) closes the tabs last
+  used at least `--days` ago that score under `--min-score`: never pinned or active tabs,
+  `--keep` groups or a window's last tab; emptied groups go too. A transform, so
+  `--dry-run`, `gui stage` and `--apply` work as for any other, and the GUI offers it on
+  right-click.
+- **Recall** (#49): type `tw` and part of a title or address in the address bar to list
+  matching open tabs, then recently closed ones, each led by its group and state; title
+  matches rank above site and path matches, and query strings are not searched. Enter
+  switches to an open tab or reopens a closed one in its old group, in that group's window.
+  Tabs a `cull` closed are in the list, so a cull is one `tw` from undone.
+- **Homing** (#49): a new tab whose page was last in a group of the same window joins that group;
+  never across windows, never a tab that opened inside a group or that the companion opens
+  while writing. `tabwright recent [TEXT]` lists closed pages and their groups for agents.
 
 ## 0.3.0 (2026-12-31)
 

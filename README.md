@@ -10,7 +10,8 @@
 tabwright reads your browser's windows, tab groups and tabs into a plain, editable model.
 Find where a page is open, tidy and dedupe, save groups and windows as a reusable library,
 assemble new windows from it, and write the result back, from a CLI, a desktop GUI, or an
-agent over MCP. It works on the session files of a stopped browser, or live inside a running
+agent over MCP. It also learns which tabs you actually use, offers to close the ones you
+don't, and brings any closed tab back into its old group from the address bar. It works on the session files of a stopped browser, or live inside a running
 one through a small companion extension, and supports Brave, Chrome, Chromium, Edge, Vivaldi,
 Firefox and Tor Browser on Linux.
 
@@ -32,6 +33,10 @@ the tab strip as data. Every write path honours the order you give it.
 - **Tools**: dedupe, find duplicates, check URLs, strip tracking parameters, sort, group by
   domain, export; colour; positional move. One decorated function adds a tool to the CLI,
   the GUI menu and the agent surface at once.
+- **Usage**: a private, local log of which tabs you look at, a recency score for each, and
+  `cull` to close the tabs unused for weeks, through the same dry-run and apply as any edit.
+- **Recall and homing**: type `tw` in the address bar to switch to an open tab or reopen a
+  closed one in its old group; a new tab whose page was last in a group rejoins it by itself.
 - **Find and name**: `find` shows where a URL or title is open; `group:TITLE` and
   `tab:TEXT` select by name wherever a path is accepted.
 - **Library**: save any session, window, group or tab as a reusable set, make sets from
@@ -286,10 +291,14 @@ transform, it goes through `--dry-run`, `gui stage` and `--apply` like any other
 ### Recall and homing
 
 Type `tw`, a space and part of a title or address in the address bar: the companion lists the
-matching open tabs, most recently used first, then recently closed ones, each with the group it
-was in and how long ago it closed. Enter switches to an open tab, or reopens a closed one in the
-window that holds its old group, inside that group. Tabs a `cull` closed are in the list too,
-so culling is easy to undo.
+matching open tabs, then recently closed ones, each led by its group and state, such as
+`[reading] open · …` or `[reading] closed 3m ago · …`. Title matches come before matches on the
+address's site and path, each most recently used first; the query string after `?` is not
+searched. Enter switches to an open tab, or reopens a closed one in the window that holds its
+old group, inside that group (at its end, not its old position). Tabs a `cull` closed are in the
+list too, so culling is easy to undo. Only web pages (`http`, `https`) are remembered when
+closed, and a page's identity ignores `#section` anchors but keeps one-page-app routes
+(`#/…`, `#!…`).
 
 A new tab, from a link or given an address, whose page was last in a group of the same window
 joins that group by itself. It never moves a tab to another window, never moves a tab that
