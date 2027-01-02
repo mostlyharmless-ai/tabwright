@@ -22,7 +22,7 @@ Events, each with ``t`` (ms since epoch) and ``ev``:
   ``url`` titled ``title`` in window ``win``, group ``group``
 
 A page is looked at while its tab is the active tab of the focused window and the user is
-not idle, or is idle while that tab plays sound (a video watched without touching anything). A page's score counts each look as a minute plus its length, halved for every
+not idle, or is idle (not locked) while that tab plays sound (a video watched hands-off). A page's score counts each look as a minute plus its length, halved for every
 ``HALF_LIFE_DAYS`` since: a page looked at for four minutes today scores 5, and one looked at
 for four minutes four weeks ago scores 1.25. Pages are keyed by URL without its fragment, trailing slash or ``utm_*`` query
 parameters, since a tab's id changes across restarts and a page's address does not.
@@ -112,15 +112,17 @@ class Page:
 def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = None) -> dict[str, Page]:
     """Per page (keyed by ``norm``): when it was last used, how often, and for how long. Given a
     list as ``looks``, appends each look to it as (start ms, length ms, page key, group title or
-    None)."""
+    None, first): a look whose tab changed group is split at each change, and only its first
+    part has ``first`` true."""
     now = now_ms or int(time.time() * 1000)
     pages: dict[str, Page] = {}
     tabs: dict[int, dict] = {}  # tab id -> {url, title, group}
     groups: dict[int, dict] = {}  # group id -> {title, color}
     active: dict[int, int] = {}  # window id -> its active tab
     focused: int | None = None
-    idle = False
+    idle = "active"  # or idle, or locked
     audible: set[int] = set()  # tabs playing sound
+    regrouped: list[tuple[int, int, int]] = []  # (when, new group, old group) for the tab looked at
     cur: tuple[int, int] | None = None  # (tab looked at, since when)
     t = 0
 
@@ -154,15 +156,21 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             p.last_used = cur[1] + looked
             p.score += look_score(cur[1], looked, now)
             if looks is not None:
-                g = groups.get(tabs.get(cur[0], {}).get("group", -1))
-                looks.append((cur[1], looked, p.url, g["title"] if g else None))
+                # the group it was in when the look began: undo the changes made during it
+                g0 = regrouped[0][2] if regrouped else tabs.get(cur[0], {}).get("group", -1)
+                cuts = [(cur[1], g0)] + [(w, g) for w, g, _ in regrouped if w < cur[1] + looked]
+                for i, (w, g) in enumerate(cuts):
+                    stop = cuts[i + 1][0] if i + 1 < len(cuts) else cur[1] + looked
+                    grp = groups.get(g)
+                    looks.append((w, stop - w, p.url, grp["title"] if grp else None, i == 0))
         cur = None
+        regrouped.clear()
 
     def settle(at: int) -> None:
         """Start or end a look when what the user looks at has changed."""
         nonlocal cur
         looked = active.get(focused) if focused is not None else None
-        if idle and looked not in audible:
+        if not attending(looked):
             looked = None
         if cur and cur[0] == looked:
             return
@@ -171,6 +179,11 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             p.uses += 1
             p.last_used = at
             cur = (looked, at)
+
+    def attending(tab) -> bool:
+        """Whether the user attends to ``tab``, the focused window's active tab: active, or idle
+        while it plays sound; never with the screen locked."""
+        return idle == "active" or (idle == "idle" and tab in audible)
 
     for e in evs:
         t = e.get("t", t)
@@ -189,11 +202,11 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             groups = {g["group"]: g for g in e.get("groups", [])}
             active = {x["win"]: x["tab"] for x in e.get("tabs", []) if x.get("active")}
             audible = {x["tab"] for x in e.get("tabs", []) if x.get("audible")}
-            focused, idle = e.get("focused"), e.get("idle", "active") != "active"
+            focused, idle = e.get("focused"), e.get("idle", "active")
             for x in e.get("tabs", []):
                 seen = int(x.get("lastAccessed") or 0)
                 if seen and (p := page(x["tab"])) and seen > (p.last_used or 0):
-                    if not (x.get("active") and x["win"] == focused and not idle):
+                    if not (x.get("active") and x["win"] == focused and attending(x["tab"])):
                         p.score += look_score(seen, 0, now)  # a look the log did not see
                     # else: the look this sync starts is that same look, and is credited when it ends
                     p.last_used = seen
@@ -202,7 +215,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
         elif ev == "window":
             focused = e.get("win")
         elif ev == "idle":
-            idle = e.get("state") != "active"
+            idle = e.get("state", "active")
         elif ev == "audio":
             (audible.add if e.get("on") else audible.discard)(e["tab"])
         elif ev == "url":
@@ -229,6 +242,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
                 audible.add(e["tab"])
             note_group(e["tab"])
         elif ev == "group":
+            if cur and cur[0] == e["tab"]:
+                regrouped.append((t, e.get("group", -1), tabs.get(e["tab"], {}).get("group", -1)))
             tabs.setdefault(e["tab"], {})["group"] = e.get("group", -1)
             note_group(e["tab"])
         elif ev == "groupinfo":
@@ -267,9 +282,12 @@ def totals(looks: list, by: str) -> list[dict]:
         r["ms"] += ms
         r["looks"] += starts
 
-    for start, ms, url, group in looks:
+    for start, ms, url, group, first in looks:
         if by in ("day", "hour"):
-            t, end, first = start, start + ms, True
+            t, end = start, start + ms
+            if not ms:  # still a look, if a momentary one
+                lt = time.localtime(t / 1000)
+                add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, 0, first)
             while t < end:
                 lt = time.localtime(t / 1000)
                 # the next local hour boundary (or midnight for days), by the wall clock
@@ -280,11 +298,11 @@ def totals(looks: list, by: str) -> list[dict]:
                 add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, cut - t, first)
                 t, first = cut, False
         elif by == "group":
-            add(group, ms, True)
+            add(group, ms, first)
         elif by == "site":
-            add(urlsplit(url).netloc or url.split(":")[0], ms, True)
+            add(urlsplit(url).netloc or url.split(":")[0], ms, first)
         else:
-            add(url, ms, True)
+            add(url, ms, first)
     out = list(rows.values())
     if by in ("day", "hour"):
         return sorted(out, key=lambda r: r["key"])

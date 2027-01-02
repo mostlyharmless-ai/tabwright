@@ -541,7 +541,7 @@ def test_sound_keeps_a_look_going_while_idle():
         1000 * S,
         looks,
     )
-    assert [(s // S, ms // S, url) for s, ms, url, _ in looks] == [
+    assert [(s // S, ms // S, url) for s, ms, url, *_ in looks] == [
         (0, 600, "https://a.example/x"),
         (800, 150, "https://b.example"),
     ]
@@ -575,3 +575,62 @@ def test_usage_by_totals_the_whole_log_closed_tabs_included(tmp_path, monkeypatc
     assert "[work]" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="whole log"):
         cli.main(["usage", "-f", str(f), "w0", "--by", "site"])
+
+
+def test_a_locked_screen_ends_a_look_even_with_sound():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1, extra={1: {"audible": True}}),
+            {"t": 300 * S, "ev": "idle", "state": "locked"},
+            {"t": 900 * S, "ev": "idle", "state": "active"},
+            {"t": 960 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(s // S, ms // S) for s, ms, *_ in looks] == [(0, 300), (900, 60)]
+
+
+def test_a_sync_while_idle_with_sound_credits_the_look_once():
+    now = 100_000 * S
+    pages = usage.fold(
+        [
+            sync(
+                now - 600 * S,
+                active=1,
+                idle="idle",
+                extra={1: {"audible": True, "lastAccessed": now - 700 * S}},
+            ),
+            {"t": now - 540 * S, "ev": "window", "win": None},
+        ],
+        now,
+    )
+    assert pages["https://a.example/x"].score == pytest.approx(usage.look_score(now - 600 * S, 60 * S, now))
+
+
+def test_a_look_is_split_where_its_tab_changes_group():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1),  # A in work (7)
+            {"t": 60 * S, "ev": "group", "tab": 1, "group": -1},
+            {"t": 180 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(s // S, ms // S, g, first) for s, ms, _, g, first in looks] == [
+        (0, 60, "work", True),
+        (60, 120, None, False),
+    ]
+    rows = usage.totals(looks, "group")
+    assert [(r["key"], r["ms"] // S, r["looks"]) for r in rows] == [(None, 120, 0), ("work", 60, 1)]
+    assert sum(r["looks"] for r in usage.totals(looks, "day")) == 1
+
+
+def test_a_momentary_look_counts_in_every_total():
+    looks = [(1_767_225_600_000, 0, "https://a.example/x", None, True)]
+    assert {by: sum(r["looks"] for r in usage.totals(looks, by)) for by in usage.BY} == dict.fromkeys(
+        usage.BY, 1
+    )
