@@ -122,7 +122,10 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
     focused: int | None = None
     idle = "active"  # or idle, or locked
     audible: set[int] = set()  # tabs playing sound
-    regrouped: list[tuple[int, int, int]] = []  # (when, new group, old group) for the tab looked at
+    # the current look's parts: (start, group title then), a new part at each change of group.
+    # shortcut: a group renamed mid-part keeps the part under its old title; split on groupinfo
+    # if renames during a look ever matter
+    parts: list[tuple[int, str | None]] = []
     cur: tuple[int, int] | None = None  # (tab looked at, since when)
     t = 0
 
@@ -156,15 +159,12 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             p.last_used = cur[1] + looked
             p.score += look_score(cur[1], looked, now)
             if looks is not None:
-                # the group it was in when the look began: undo the changes made during it
-                g0 = regrouped[0][2] if regrouped else tabs.get(cur[0], {}).get("group", -1)
-                cuts = [(cur[1], g0)] + [(w, g) for w, g, _ in regrouped if w < cur[1] + looked]
-                for i, (w, g) in enumerate(cuts):
+                cuts = [x for x in parts if x[0] < cur[1] + looked] or [(cur[1], None)]
+                for i, (w, title) in enumerate(cuts):
                     stop = cuts[i + 1][0] if i + 1 < len(cuts) else cur[1] + looked
-                    grp = groups.get(g)
-                    looks.append((w, stop - w, p.url, grp["title"] if grp else None, i == 0))
+                    looks.append((w, stop - w, p.url, title, i == 0))
         cur = None
-        regrouped.clear()
+        parts.clear()
 
     def settle(at: int) -> None:
         """Start or end a look when what the user looks at has changed."""
@@ -179,12 +179,16 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             p.uses += 1
             p.last_used = at
             cur = (looked, at)
+            parts[:] = [(at, title_of(tabs.get(looked, {}).get("group", -1)))]
+
+    def title_of(group: int) -> str | None:
+        g = groups.get(group)
+        return g["title"] if g else None
 
     def regroup(tab: int, new: int) -> None:
-        """Note the looked-at tab's move to another group, before the move overwrites the old one."""
-        old = tabs.get(tab, {}).get("group", -1)
-        if cur and cur[0] == tab and new != old:
-            regrouped.append((t, new, old))
+        """Start a new part of the look when the looked-at tab moves to another group."""
+        if cur and cur[0] == tab and new != tabs.get(tab, {}).get("group", -1):
+            parts.append((t, title_of(new)))
 
     def attending(tab) -> bool:
         """Whether the user attends to ``tab``, the focused window's active tab: active, or idle

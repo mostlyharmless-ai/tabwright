@@ -658,3 +658,18 @@ def test_a_group_change_carried_by_a_url_event_splits_the_look_too():
         looks,
     )
     assert [(ms // S, g) for _, ms, _, g, _ in looks] == [(60, "work"), (120, None)]
+
+
+def test_a_look_keeps_the_group_title_it_had_when_a_rename_comes_later():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1),  # A in work
+            {"t": 60 * S, "ev": "group", "tab": 1, "group": -1},  # ungrouped
+            {"t": 90 * S, "ev": "groupinfo", "group": 7, "title": "renamed", "color": "blue"},
+            {"t": 120 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(ms // S, g) for _, ms, _, g, _ in looks] == [(60, "work"), (60, None)]
