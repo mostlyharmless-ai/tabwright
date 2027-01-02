@@ -129,7 +129,7 @@ session) and refuses scopes it does not apply to. `tabwright tools` lists them.
 | `find TEXT` | report | session, window, group |
 | `find-duplicates` | report | session, window, group |
 | `stats` | report | session, window, group |
-| `usage` | report | session, window, group |
+| `usage [--by KIND]` (group, site, page, day or hour) | report | session, window, group (`--by`: session) |
 | `export --format md\|urls` | report | session, window, group, tab |
 | `check-urls --timeout --workers` | report | session, window, group, tab |
 | `dedupe` | transform | session, window, group |
@@ -263,8 +263,8 @@ is up.
 ### Usage log
 
 The companion also reports what you look at: which tab is active in the focused window,
-while you are not idle (five minutes without input), along with page loads, group changes
-and closes. The host appends these events to `$XDG_DATA_HOME/tabwright/usage/<browser>-YYYY-MM.jsonl`,
+while you are not idle (five minutes without input) or that tab is playing sound (a video
+watched hands-off still counts), along with page loads, group changes and closes. The host appends these events to `$XDG_DATA_HOME/tabwright/usage/<browser>-YYYY-MM.jsonl`,
 one file a month, readable by you only. Nothing leaves the computer, and private windows are
 not logged. `tabwright usage` reads the log and reports each tab in scope: when it was last
 looked at, how many times, and for how long, oldest first. A live snapshot also carries the
@@ -274,9 +274,15 @@ too. Sets never keep either.
 ```sh
 tabwright usage --live                 # every open tab, least recently used first
 tabwright usage --live w0 --json       # path, group, title, url, last_used (ms), uses, focus_s, score
+tabwright usage --live --by group      # time looked at per group over the whole log; or site, page, day, hour
 tabwright cull --live --dry-run        # the tabs unused for 30 days that score under 1
 tabwright cull --live --days 60 --keep reference,status --apply
 ```
+
+`--by group|site|page|day|hour` totals the time looked at, and the number of looks, over the
+whole log, closed tabs included: per group (the one the tab was in at the time), site, page,
+local date or hour of the day. A look ends when you switch tab, the page changes or you leave
+the browser, so many short looks can make one sitting.
 
 A tab's **score** counts each look as a minute plus its length, halved for every 14 days
 since: four minutes today score 5, the same four minutes four weeks ago 1.25. A last-active

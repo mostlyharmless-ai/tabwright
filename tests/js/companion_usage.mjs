@@ -46,6 +46,9 @@ chrome.windows.onFocusChanged.fire(9);
 await new Promise((r) => setTimeout(r, 300));
 chrome.tabs.onRemoved.fire(5, { windowId: 9, isWindowClosing: false });
 chrome.tabs.onUpdated.fire(5, { url: "https://secret.example/2" }, tabs[2]);
+chrome.tabs.onUpdated.fire(1, { audible: true }, { ...tabs[0], audible: true });
+chrome.tabs.onUpdated.fire(5, { audible: true }, { ...tabs[2], audible: true }); // private: not logged
+chrome.tabs.onUpdated.fire(2, { mutedInfo: { muted: true } }, { ...tabs[1], audible: true, mutedInfo: { muted: true } });
 chrome.tabs.onReplaced.fire(12, 2);
 chrome.tabs.onCreated.fire({ id: 20, windowId: 1, url: "", pendingUrl: "https://e.example/", title: "", groupId: 7, incognito: false });
 chrome.tabs.onCreated.fire({ id: 21, windowId: 9, url: "https://secret.example/3", groupId: -1, incognito: true });
@@ -60,7 +63,10 @@ check("sync carries lastAccessed and idle", usage[0].tabs[0].lastAccessed === 11
 check("no private tab's focus, close or url", !usage.some((u) => u.tab === 5));
 const winEvs = usage.filter((u) => u.ev === "window").map((u) => u.win);
 check("a spurious no-window event is not logged; the private window is logged as leaving", JSON.stringify(winEvs) === "[null]");
-check("replacement reported", usage.some((u) => u.ev === "replace" && u.old === 2 && u.tab === 12 && u.url === "https://d.example/"));
+check("replacement reported, with its own sound state", usage.some((u) => u.ev === "replace" && u.old === 2 && u.tab === 12 && u.url === "https://d.example/" && u.audible === false));
 check("a new tab's address is reported", usage.some((u) => u.ev === "url" && u.tab === 20 && u.url === "https://e.example/"));
+check("a tab starting to play sound is reported", usage.some((u) => u.ev === "audio" && u.tab === 1 && u.on === true));
+check("a muted tab's sound is reported as not heard", usage.some((u) => u.ev === "audio" && u.tab === 2 && u.on === false));
+check("sync carries whether each tab plays sound", usage[0].tabs.every((t) => t.audible === false));
 check("nothing mentions secret.example", !JSON.stringify(sent).includes("secret"));
 console.log(JSON.stringify(usage.map((u) => u.ev)));

@@ -690,7 +690,10 @@ class MainWindow(QMainWindow):
         for flag, kw in t.options.items():
             name = flag.lstrip("-").replace("-", "_")
             if "choices" in kw:
-                v, ok = QInputDialog.getItem(self, t.name, name, [str(c) for c in kw["choices"]], 0, False)
+                none = [""] if kw.get("default") is None else []  # an optional choice: blank is "not given"
+                v, ok = QInputDialog.getItem(
+                    self, t.name, name, none + [str(c) for c in kw["choices"]], 0, False
+                )
             else:
                 v, ok = QInputDialog.getText(self, t.name, name, text=str(kw.get("default", "")))
             if not ok:
@@ -699,7 +702,11 @@ class MainWindow(QMainWindow):
         if t.transform or t.name != "check-urls":
             reports = []
             for n in nodes:
-                r = t.fn(n, session=self.session, **opts)
+                try:
+                    r = t.fn(n, session=self.session, **opts)
+                except SystemExit as e:  # a tool's refusal (a scope it does not cover) is a note, not the end
+                    self.status(f"{t.name}: {e}")
+                    return
                 reports.append(r["text"] if "text" in r else {"scope": model.KINDS[type(n)], **r})
             if t.transform:  # the tree shows the change; the report is a one-line note
                 self.rebuild()

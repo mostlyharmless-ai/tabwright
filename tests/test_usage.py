@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -523,3 +524,260 @@ def test_a_hash_route_names_a_page_and_an_anchor_does_not():
         "https://docs.example/#/documents/456"
     )
     assert usage.norm("https://docs.example/a#intro") == usage.norm("https://docs.example/a")
+
+
+def test_sound_keeps_a_look_going_while_idle():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1, extra={1: {"audible": True}}),  # a video plays in A
+            {"t": 300 * S, "ev": "idle", "state": "idle"},  # no input, but A plays: still looking
+            {"t": 600 * S, "ev": "audio", "tab": 1, "on": False},  # the video ends: the look ends
+            {"t": 700 * S, "ev": "focus", "tab": 2, "win": 1},  # idle, silent: no look at B
+            {"t": 800 * S, "ev": "audio", "tab": 2, "on": True},  # B starts playing: looked at
+            {"t": 900 * S, "ev": "idle", "state": "active"},  # back: the same look goes on
+            {"t": 950 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(s // S, ms // S, url) for s, ms, url, *_ in looks] == [
+        (0, 600, "https://a.example/x"),
+        (800, 150, "https://b.example"),
+    ]
+
+
+def test_usage_by_totals_the_whole_log_closed_tabs_included(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = int(time.mktime((2026, 1, 1, 0, 0, 0, 0, 0, -1))) * 1000  # local midnight
+    start = now - 10 * 60 * S  # 23:50 the day before
+    for e in [
+        sync(start, active=1),  # A, in work, for 20 minutes: across the hour and midnight
+        {"t": start + 1200 * S, "ev": "focus", "tab": 2, "win": 1},  # B, loose, 5 minutes
+        {"t": start + 1500 * S, "ev": "close", "tab": 2},
+        {"t": start + 1500 * S, "ev": "window", "win": None},
+    ]:
+        usage.append("brave", e)
+    s = model.Session(browser="brave", windows=[model.Window(items=[model.Tab(url="https://z.example")])])
+    f = tmp_path / "s.json"
+    f.write_text(model.dumps(s))
+    monkeypatch.setattr("time.time", lambda: (now + 3600 * S) / 1000)
+
+    def by(what):
+        cli.main(["usage", "-f", str(f), "--by", what, "--json"])
+        return [(r["key"], r["focus_s"], r["looks"]) for r in json.loads(capsys.readouterr().out)["rows"]]
+
+    assert by("group") == [("work", 1200, 1), (None, 300, 1)]
+    assert by("site") == [("a.example", 1200, 1), ("b.example", 300, 1)]  # B is closed, still counted
+    assert by("day") == [("2025-12-31", 600, 1), ("2026-01-01", 900, 1)]
+    assert by("hour") == [(0, 900, 1), (23, 600, 1)]
+    cli.main(["usage", "-f", str(f), "--by", "group"])
+    assert "[work]" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="whole log"):
+        cli.main(["usage", "-f", str(f), "w0", "--by", "site"])
+
+
+def test_a_locked_screen_ends_a_look_even_with_sound():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1, extra={1: {"audible": True}}),
+            {"t": 300 * S, "ev": "idle", "state": "locked"},
+            {"t": 900 * S, "ev": "idle", "state": "active"},
+            {"t": 960 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(s // S, ms // S) for s, ms, *_ in looks] == [(0, 300), (900, 60)]
+
+
+def test_a_sync_while_idle_with_sound_credits_the_look_once():
+    now = 100_000 * S
+    pages = usage.fold(
+        [
+            sync(
+                now - 600 * S,
+                active=1,
+                idle="idle",
+                extra={1: {"audible": True, "lastAccessed": now - 700 * S}},
+            ),
+            {"t": now - 540 * S, "ev": "window", "win": None},
+        ],
+        now,
+    )
+    assert pages["https://a.example/x"].score == pytest.approx(usage.look_score(now - 600 * S, 60 * S, now))
+
+
+def test_a_look_is_split_where_its_tab_changes_group():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1),  # A in work (7)
+            {"t": 60 * S, "ev": "group", "tab": 1, "group": -1},
+            {"t": 180 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(s // S, ms // S, g, first) for s, ms, _, g, first in looks] == [
+        (0, 60, "work", True),
+        (60, 120, None, False),
+    ]
+    rows = usage.totals(looks, "group")
+    assert [(r["key"], r["ms"] // S, r["looks"]) for r in rows] == [(None, 120, 0), ("work", 60, 1)]
+    assert sum(r["looks"] for r in usage.totals(looks, "day")) == 1
+
+
+def test_a_momentary_look_counts_in_every_total():
+    looks = [(1_767_225_600_000, 0, "https://a.example/x", None, True)]
+    assert {by: sum(r["looks"] for r in usage.totals(looks, by)) for by in usage.BY} == dict.fromkeys(
+        usage.BY, 1
+    )
+
+
+def test_a_group_change_carried_by_a_url_event_splits_the_look_too():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1),
+            # the companion reports a title change with the new group, then the group change
+            {
+                "t": 60 * S,
+                "ev": "url",
+                "tab": 1,
+                "win": 1,
+                "url": "https://a.example/x",
+                "title": "A2",
+                "group": -1,
+            },
+            {"t": 60 * S, "ev": "group", "tab": 1, "group": -1},
+            {"t": 180 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(ms // S, g) for _, ms, _, g, _ in looks] == [(60, "work"), (120, None)]
+
+
+def test_a_look_keeps_the_group_title_it_had_when_a_rename_comes_later():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1),  # A in work
+            {"t": 60 * S, "ev": "group", "tab": 1, "group": -1},  # ungrouped
+            {"t": 90 * S, "ev": "groupinfo", "group": 7, "title": "renamed", "color": "blue"},
+            {"t": 120 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(ms // S, g) for _, ms, _, g, _ in looks] == [(60, "work"), (60, None)]
+
+
+def test_a_momentary_look_keeps_its_group():
+    looks = []
+    usage.fold(
+        [sync(0, active=1), {"t": 0, "ev": "window", "win": None}],
+        1000 * S,
+        looks,
+    )
+    assert [(ms, g) for _, ms, _, g, _ in looks] == [(0, "work")]
+
+
+def test_a_group_whose_title_comes_after_the_move_is_named():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=2),  # B, loose
+            {"t": 60 * S, "ev": "group", "tab": 2, "group": 9},  # into a new group, not yet described
+            {"t": 61 * S, "ev": "groupinfo", "group": 9, "title": "new", "color": "red"},
+            {"t": 120 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(ms // S, g) for _, ms, _, g, _ in looks] == [(60, None), (60, "new")]
+
+
+@pytest.mark.skipif(not Path("/usr/share/zoneinfo/America/Nuuk").exists(), reason="no tz database")
+def test_days_split_at_local_midnight_across_a_clock_change(monkeypatch):
+    monkeypatch.setenv("TZ", "America/Nuuk")
+    time.tzset()
+    try:
+        start = int(time.mktime((2026, 3, 28, 22, 45, 0, 0, 0, -1))) * 1000  # the clock skips 23:00
+        rows = usage.totals([(start, 3600 * S, "https://a.example", None, True)], "day")
+        assert [(r["key"], r["ms"] // 60_000) for r in rows] == [("2026-03-28", 15), ("2026-03-29", 45)]
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+@pytest.mark.skipif(not Path("/usr/share/zoneinfo/Europe/Berlin").exists(), reason="no tz database")
+def test_hours_split_across_a_repeated_hour(monkeypatch):
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    time.tzset()
+    try:
+        start = 1_761_435_000_000  # 2025-10-26 01:30 +0200; at 03:00 the clock goes back to 02:00
+        rows = usage.totals([(start, 3600 * S, "https://a.example", None, True)], "hour")
+        assert [(r["key"], r["ms"] // 60_000) for r in rows] == [(1, 30), (2, 30)]
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+def test_an_untitled_group_renamed_mid_look_keeps_its_empty_title():
+    looks = []
+    ev = sync(0, active=1)
+    ev["groups"] = [{"group": 7, "title": "", "color": "blue"}]
+    usage.fold(
+        [
+            ev,
+            {"t": 60 * S, "ev": "groupinfo", "group": 7, "title": "named", "color": "blue"},
+            {"t": 120 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [g for *_, g, _ in looks] == [""]
+
+
+def test_a_silent_replacement_does_not_inherit_sound():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1, extra={1: {"audible": True}}),
+            {"t": 300 * S, "ev": "idle", "state": "idle"},  # A plays on: still looked at
+            {
+                "t": 400 * S,
+                "ev": "replace",
+                "old": 1,
+                "tab": 11,
+                "win": 1,
+                "url": "https://a.example/y",
+                "title": "A2",
+                "group": 7,
+                "audible": False,
+            },
+            {"t": 900 * S, "ev": "idle", "state": "active"},
+            {"t": 960 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(s // S, ms // S) for s, ms, *_ in looks] == [(0, 400), (900, 60)]
+
+
+@pytest.mark.skipif(not Path("/usr/share/zoneinfo/Pacific/Chatham").exists(), reason="no tz database")
+def test_hours_split_at_a_clock_change_within_the_hour(monkeypatch):
+    monkeypatch.setenv("TZ", "Pacific/Chatham")
+    time.tzset()
+    try:
+        start = (
+            int(time.mktime((2026, 9, 27, 2, 30, 0, 0, 0, -1))) * 1000
+        )  # at 02:45 the clock jumps to 03:45
+        rows = usage.totals([(start, 3600 * S, "https://a.example", None, True)], "hour")
+        assert [(r["key"], r["ms"] // 60_000) for r in rows] == [(2, 15), (3, 15), (4, 30)]
+    finally:
+        monkeypatch.undo()
+        time.tzset()

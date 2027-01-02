@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Usage
+- `tabwright usage --by group|site|page|day|hour` totals the time looked at and the number of
+  looks over the whole log, closed tabs included; a look crossing the hour or midnight is split.
+- Sound counts as attention: while the active tab of the focused window plays sound, a look
+  goes on even when you are idle, so a video watched hands-off is counted. The companion logs
+  when tabs start and stop playing sound; reload it after upgrading.
+
 ## 0.4.0 (2027-01-01)
 
 Tabwright now learns which tabs you use, offers to close the ones you don't, and brings
