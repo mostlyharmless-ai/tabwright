@@ -16,7 +16,8 @@ Events, each with ``t`` (ms since epoch) and ``ev``:
 - ``url``: tab ``tab`` (window ``win``, group ``group``) shows ``url`` titled ``title``
 - ``group``: tab ``tab`` moved to group ``group`` (-1: none)
 - ``groupinfo``: group ``group`` is titled ``title`` in ``color``
-- ``audio``: tab ``tab`` started (``on`` true) or stopped playing sound
+- ``audio``: tab ``tab`` started (``on`` true) or stopped playing sound that can be heard (not
+  muted)
 - ``close``: tab ``tab`` closed
 - ``replace``: tab ``old`` became tab ``tab`` (a prerendered page swapped in), now showing
   ``url`` titled ``title`` in window ``win``, group ``group``
@@ -306,11 +307,9 @@ def totals(looks: list, by: str) -> list[dict]:
                 add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, 0, first)
             while t < end:
                 lt = time.localtime(t / 1000)
-                # the next local hour, or midnight, as the clock has it (mktime knows the DST changes)
-                y, mo, d, h = lt[:4]
-                nxt = (y, mo, d + 1, 0) if by == "day" else (y, mo, d, h + 1)
-                boundary = int(time.mktime((*nxt, 0, 0, 0, 0, -1)) * 1000)
-                cut = min(end, boundary if boundary > t else t + 3600_000)
+                # to the next local hour: clock changes move the clock by whole hours, so its minutes
+                # and seconds still say how far that is; a date is then the date of each piece
+                cut = min(end, t + 3600_000 - (lt.tm_min * 60 + lt.tm_sec) * 1000 - t % 1000)
                 add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, cut - t, first)
                 t, first = cut, False
         elif by == "group":

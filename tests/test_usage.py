@@ -711,3 +711,16 @@ def test_days_split_at_local_midnight_across_a_clock_change(monkeypatch):
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+@pytest.mark.skipif(not Path("/usr/share/zoneinfo/Europe/Berlin").exists(), reason="no tz database")
+def test_hours_split_across_a_repeated_hour(monkeypatch):
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    time.tzset()
+    try:
+        start = 1_761_435_000_000  # 2025-10-26 01:30 +0200; at 03:00 the clock goes back to 02:00
+        rows = usage.totals([(start, 3600 * S, "https://a.example", None, True)], "hour")
+        assert [(r["key"], r["ms"] // 60_000) for r in rows] == [(1, 30), (2, 30)]
+    finally:
+        monkeypatch.undo()
+        time.tzset()

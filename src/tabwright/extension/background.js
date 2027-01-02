@@ -66,6 +66,8 @@ async function sync() {
     flush();
   }
 }
+// a tab can be "audible" while muted: only sound that can be heard counts
+const heard = (t) => !!t.audible && !(t.mutedInfo && t.mutedInfo.muted);
 async function collect() {
   const tabs = (await chrome.tabs.query({ windowType: "normal" })).filter((t) => !t.incognito);
   const wins = new Set(tabs.map((t) => t.windowId));
@@ -76,7 +78,7 @@ async function collect() {
     ev: "sync", focused: focused ? focused.id : null, idle,
     tabs: tabs.map((t) => ({
       tab: t.id, win: t.windowId, url: t.url || t.pendingUrl || "", title: t.title || "", group: t.groupId,
-      active: t.active, lastAccessed: t.lastAccessed, audible: !!t.audible,
+      active: t.active, lastAccessed: t.lastAccessed, audible: heard(t),
     })),
     groups: (await chrome.tabGroups.query({})).filter((g) => wins.has(g.windowId))
       .map((g) => ({ group: g.id, title: g.title || "", color: g.color })),
@@ -122,7 +124,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, t) => {
   }
   if (info.groupId !== undefined) report({ ev: "group", tab: tabId, group: info.groupId });
   // sound keeps a look going while the user is idle: a video watched without touching anything
-  if (info.audible !== undefined) report({ ev: "audio", tab: tabId, on: info.audible });
+  if (info.audible !== undefined || info.mutedInfo !== undefined) report({ ev: "audio", tab: tabId, on: heard(t) });
 });
 chrome.tabs.onRemoved.addListener(async (tabId, { windowId, isWindowClosing }) => {
   if (await normal(windowId)) report({ ev: "close", tab: tabId, closing: isWindowClosing });
