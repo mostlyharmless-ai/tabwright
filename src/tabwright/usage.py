@@ -20,7 +20,7 @@ Events, each with ``t`` (ms since epoch) and ``ev``:
   muted)
 - ``close``: tab ``tab`` closed
 - ``replace``: tab ``old`` became tab ``tab`` (a prerendered page swapped in), now showing
-  ``url`` titled ``title`` in window ``win``, group ``group``
+  ``url`` titled ``title`` in window ``win``, group ``group``, with sound heard if ``audible``
 
 A page is looked at while its tab is the active tab of the focused window and the user is
 not idle, or is idle (not locked) while that tab plays sound (a video watched hands-off). A page's score counts each look as a minute plus its length, halved for every
@@ -252,8 +252,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             tabs.pop(e["old"], None)
             tabs[e["tab"]] = {**old, **{k: e[k] for k in ("url", "title", "group") if k in e}}
             active = {w: e["tab"] if a == e["old"] else a for w, a in active.items()}
-            if e["old"] in audible:
-                audible.discard(e["old"])
+            audible.discard(e["old"])
+            if e.get("audible"):  # the new tab's own state, not the old one's
                 audible.add(e["tab"])
             note_group(e["tab"])
         elif ev == "group":

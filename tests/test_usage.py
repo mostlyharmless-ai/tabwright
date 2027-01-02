@@ -740,3 +740,29 @@ def test_an_untitled_group_renamed_mid_look_keeps_its_empty_title():
         looks,
     )
     assert [g for *_, g, _ in looks] == [""]
+
+
+def test_a_silent_replacement_does_not_inherit_sound():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1, extra={1: {"audible": True}}),
+            {"t": 300 * S, "ev": "idle", "state": "idle"},  # A plays on: still looked at
+            {
+                "t": 400 * S,
+                "ev": "replace",
+                "old": 1,
+                "tab": 11,
+                "win": 1,
+                "url": "https://a.example/y",
+                "title": "A2",
+                "group": 7,
+                "audible": False,
+            },
+            {"t": 900 * S, "ev": "idle", "state": "active"},
+            {"t": 960 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(s // S, ms // S) for s, ms, *_ in looks] == [(0, 400), (900, 60)]
