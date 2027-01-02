@@ -143,6 +143,10 @@ def test_report_tools_open_a_dialog_and_transforms_only_note(app, monkeypatch):
     group = w.session.windows[0].items[0]
     w.run_tool(tools.REGISTRY["usage"], [group])
     assert offered[-1][0] == "" and "usage" in [d.windowTitle() for d in w.findChildren(QDialog)]
+    # a choice the scope cannot take is refused in the status line, and the GUI stays up
+    monkeypatch.setattr("tabwright.gui.QInputDialog.getItem", lambda _w, _t, _n, items, *a: ("site", True))
+    w.run_tool(tools.REGISTRY["usage"], [group])
+    assert shown[-1].startswith("usage: ") and "whole log" in shown[-1]
 
 
 def _ask(w, msg, path):

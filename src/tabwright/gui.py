@@ -702,7 +702,11 @@ class MainWindow(QMainWindow):
         if t.transform or t.name != "check-urls":
             reports = []
             for n in nodes:
-                r = t.fn(n, session=self.session, **opts)
+                try:
+                    r = t.fn(n, session=self.session, **opts)
+                except SystemExit as e:  # a tool's refusal (a scope it does not cover) is a note, not the end
+                    self.status(f"{t.name}: {e}")
+                    return
                 reports.append(r["text"] if "text" in r else {"scope": model.KINDS[type(n)], **r})
             if t.transform:  # the tree shows the change; the report is a one-line note
                 self.rebuild()

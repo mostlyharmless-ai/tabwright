@@ -125,7 +125,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
     # the current look's parts: (start, group title then), a new part at each change of group.
     # shortcut: a group renamed mid-part keeps the part under its old title; split on groupinfo
     # if renames during a look ever matter
-    parts: list[tuple[int, str | None]] = []
+    parts: list[list] = []  # [start, group id, its title then (None: not known yet)]
     cur: tuple[int, int] | None = None  # (tab looked at, since when)
     t = 0
 
@@ -160,10 +160,10 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             p.score += look_score(cur[1], looked, now)
             if looks is not None:
                 # the first part always (a momentary look keeps its group), later ones that began in time
-                cuts = (parts[:1] or [(cur[1], None)]) + [x for x in parts[1:] if x[0] < cur[1] + looked]
-                for i, (w, title) in enumerate(cuts):
+                cuts = (parts[:1] or [[cur[1], -1, None]]) + [x for x in parts[1:] if x[0] < cur[1] + looked]
+                for i, (w, gid, title) in enumerate(cuts):
                     stop = cuts[i + 1][0] if i + 1 < len(cuts) else cur[1] + looked
-                    looks.append((w, stop - w, p.url, title, i == 0))
+                    looks.append((w, stop - w, p.url, title or title_of(gid), i == 0))
         cur = None
         parts.clear()
 
@@ -180,7 +180,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             p.uses += 1
             p.last_used = at
             cur = (looked, at)
-            parts[:] = [(at, title_of(tabs.get(looked, {}).get("group", -1)))]
+            g = tabs.get(looked, {}).get("group", -1)
+            parts[:] = [[at, g, title_of(g)]]
 
     def title_of(group: int) -> str | None:
         g = groups.get(group)
@@ -189,7 +190,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
     def regroup(tab: int, new: int) -> None:
         """Start a new part of the look when the looked-at tab moves to another group."""
         if cur and cur[0] == tab and new != tabs.get(tab, {}).get("group", -1):
-            parts.append((t, title_of(new)))
+            parts.append([t, new, title_of(new)])
 
     def attending(tab) -> bool:
         """Whether the user attends to ``tab``, the focused window's active tab: active, or idle
@@ -260,6 +261,9 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             note_group(e["tab"])
         elif ev == "groupinfo":
             groups[e["group"]] = {"title": e.get("title", ""), "color": e.get("color", "grey")}
+            for x in parts:  # a part begun before its group's title was known takes its first title
+                if x[1] == e["group"] and x[2] is None:
+                    x[2] = groups[e["group"]]["title"]
         elif ev == "close":
             if cur and cur[0] == e["tab"]:
                 end(t)
@@ -302,11 +306,11 @@ def totals(looks: list, by: str) -> list[dict]:
                 add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, 0, first)
             while t < end:
                 lt = time.localtime(t / 1000)
-                # the next local hour boundary (or midnight for days), by the wall clock
-                step = 3600_000 - (lt.tm_min * 60 + lt.tm_sec) * 1000 - t % 1000
-                if by == "day":
-                    step += (23 - lt.tm_hour) * 3600_000
-                cut = min(end, t + step)
+                # the next local hour, or midnight, as the clock has it (mktime knows the DST changes)
+                y, mo, d, h = lt[:4]
+                nxt = (y, mo, d + 1, 0) if by == "day" else (y, mo, d, h + 1)
+                boundary = int(time.mktime((*nxt, 0, 0, 0, 0, -1)) * 1000)
+                cut = min(end, boundary if boundary > t else t + 3600_000)
                 add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, cut - t, first)
                 t, first = cut, False
         elif by == "group":

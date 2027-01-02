@@ -683,3 +683,31 @@ def test_a_momentary_look_keeps_its_group():
         looks,
     )
     assert [(ms, g) for _, ms, _, g, _ in looks] == [(0, "work")]
+
+
+def test_a_group_whose_title_comes_after_the_move_is_named():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=2),  # B, loose
+            {"t": 60 * S, "ev": "group", "tab": 2, "group": 9},  # into a new group, not yet described
+            {"t": 61 * S, "ev": "groupinfo", "group": 9, "title": "new", "color": "red"},
+            {"t": 120 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(ms // S, g) for _, ms, _, g, _ in looks] == [(60, None), (60, "new")]
+
+
+@pytest.mark.skipif(not Path("/usr/share/zoneinfo/America/Nuuk").exists(), reason="no tz database")
+def test_days_split_at_local_midnight_across_a_clock_change(monkeypatch):
+    monkeypatch.setenv("TZ", "America/Nuuk")
+    time.tzset()
+    try:
+        start = int(time.mktime((2026, 3, 28, 22, 45, 0, 0, 0, -1))) * 1000  # the clock skips 23:00
+        rows = usage.totals([(start, 3600 * S, "https://a.example", None, True)], "day")
+        assert [(r["key"], r["ms"] // 60_000) for r in rows] == [("2026-03-28", 15), ("2026-03-29", 45)]
+    finally:
+        monkeypatch.undo()
+        time.tzset()
