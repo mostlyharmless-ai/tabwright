@@ -134,6 +134,15 @@ def test_report_tools_open_a_dialog_and_transforms_only_note(app, monkeypatch):
     monkeypatch.setattr("tabwright.gui.QInputDialog.getText", lambda *a, text="", **k: (text, True))
     w.run_tool(tools.REGISTRY["cull"], [w.session])  # options at their defaults
     assert shown[-1].startswith("cull: ") and '"count": 0' in shown[-1]
+    # an optional choice offers a blank first, so a group's plain usage report still runs
+    offered = []
+    monkeypatch.setattr(
+        "tabwright.gui.QInputDialog.getItem",
+        lambda _w, _t, _n, items, *a: (offered.append(items), (items[0], True))[1],
+    )
+    group = w.session.windows[0].items[0]
+    w.run_tool(tools.REGISTRY["usage"], [group])
+    assert offered[-1][0] == "" and "usage" in [d.windowTitle() for d in w.findChildren(QDialog)]
 
 
 def _ask(w, msg, path):

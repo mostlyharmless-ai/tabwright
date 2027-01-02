@@ -673,3 +673,13 @@ def test_a_look_keeps_the_group_title_it_had_when_a_rename_comes_later():
         looks,
     )
     assert [(ms // S, g) for _, ms, _, g, _ in looks] == [(60, "work"), (60, None)]
+
+
+def test_a_momentary_look_keeps_its_group():
+    looks = []
+    usage.fold(
+        [sync(0, active=1), {"t": 0, "ev": "window", "win": None}],
+        1000 * S,
+        looks,
+    )
+    assert [(ms, g) for _, ms, _, g, _ in looks] == [(0, "work")]

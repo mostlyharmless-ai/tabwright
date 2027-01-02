@@ -159,7 +159,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             p.last_used = cur[1] + looked
             p.score += look_score(cur[1], looked, now)
             if looks is not None:
-                cuts = [x for x in parts if x[0] < cur[1] + looked] or [(cur[1], None)]
+                # the first part always (a momentary look keeps its group), later ones that began in time
+                cuts = (parts[:1] or [(cur[1], None)]) + [x for x in parts[1:] if x[0] < cur[1] + looked]
                 for i, (w, title) in enumerate(cuts):
                     stop = cuts[i + 1][0] if i + 1 < len(cuts) else cur[1] + looked
                     looks.append((w, stop - w, p.url, title, i == 0))

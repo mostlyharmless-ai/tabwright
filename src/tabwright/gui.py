@@ -690,7 +690,10 @@ class MainWindow(QMainWindow):
         for flag, kw in t.options.items():
             name = flag.lstrip("-").replace("-", "_")
             if "choices" in kw:
-                v, ok = QInputDialog.getItem(self, t.name, name, [str(c) for c in kw["choices"]], 0, False)
+                none = [""] if kw.get("default") is None else []  # an optional choice: blank is "not given"
+                v, ok = QInputDialog.getItem(
+                    self, t.name, name, none + [str(c) for c in kw["choices"]], 0, False
+                )
             else:
                 v, ok = QInputDialog.getText(self, t.name, name, text=str(kw.get("default", "")))
             if not ok:
