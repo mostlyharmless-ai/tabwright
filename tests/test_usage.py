@@ -634,3 +634,27 @@ def test_a_momentary_look_counts_in_every_total():
     assert {by: sum(r["looks"] for r in usage.totals(looks, by)) for by in usage.BY} == dict.fromkeys(
         usage.BY, 1
     )
+
+
+def test_a_group_change_carried_by_a_url_event_splits_the_look_too():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1),
+            # the companion reports a title change with the new group, then the group change
+            {
+                "t": 60 * S,
+                "ev": "url",
+                "tab": 1,
+                "win": 1,
+                "url": "https://a.example/x",
+                "title": "A2",
+                "group": -1,
+            },
+            {"t": 60 * S, "ev": "group", "tab": 1, "group": -1},
+            {"t": 180 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(ms // S, g) for _, ms, _, g, _ in looks] == [(60, "work"), (120, None)]

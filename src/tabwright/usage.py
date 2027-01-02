@@ -180,6 +180,12 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             p.last_used = at
             cur = (looked, at)
 
+    def regroup(tab: int, new: int) -> None:
+        """Note the looked-at tab's move to another group, before the move overwrites the old one."""
+        old = tabs.get(tab, {}).get("group", -1)
+        if cur and cur[0] == tab and new != old:
+            regrouped.append((t, new, old))
+
     def attending(tab) -> bool:
         """Whether the user attends to ``tab``, the focused window's active tab: active, or idle
         while it plays sound; never with the screen locked."""
@@ -222,6 +228,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
             old = tabs.get(e["tab"], {}).get("url")
             if cur and cur[0] == e["tab"] and "url" in e and (not old or norm(old) != norm(e["url"])):
                 end(t)  # the page looked at changed: settle() starts a look at the new one
+            if "group" in e:  # a url event can carry a group change before its own group event
+                regroup(e["tab"], e["group"])
             tabs[e["tab"]] = {
                 **tabs.get(e["tab"], {}),
                 **{k: e[k] for k in ("url", "title", "group") if k in e},
@@ -242,8 +250,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = No
                 audible.add(e["tab"])
             note_group(e["tab"])
         elif ev == "group":
-            if cur and cur[0] == e["tab"]:
-                regrouped.append((t, e.get("group", -1), tabs.get(e["tab"], {}).get("group", -1)))
+            regroup(e["tab"], e.get("group", -1))
             tabs.setdefault(e["tab"], {})["group"] = e.get("group", -1)
             note_group(e["tab"])
         elif ev == "groupinfo":
