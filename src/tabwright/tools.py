@@ -185,16 +185,69 @@ def _public(r: dict) -> dict:
     }
 
 
+def _usage_by(node: Node, session: Session | None, by: str, now: int) -> Report:
+    from tabwright import usage
+
+    whole = session or node
+    if not isinstance(whole, Session) or node is not whole:
+        raise SystemExit("usage --by covers the whole log: give no path")
+    key = whole.extra.get("usage_key") or whole.browser or "brave"
+    looks: list = []
+    pages = usage.fold(usage.events(key), now, looks)
+    rows = usage.totals(looks, by)
+    total = sum(r["ms"] for r in rows) or 1
+
+    def name(k) -> str:
+        if by == "group":
+            return "(loose)" if k is None else f"[{k}]"
+        if by == "hour":
+            return f"{k:02d}:00"
+        if by == "page":
+            p = pages.get(k)
+            return f"{(p.title if p else '')[:50]} | {k[:60]}"
+        return str(k)
+
+    def dur(ms: int) -> str:
+        return f"{ms / 3600_000:.1f} h" if ms >= 3600_000 else f"{ms // 60_000} m"
+
+    lines = [
+        f"{dur(r['ms']):>7} {100 * r['ms'] / total:4.0f}% {r['looks']:>5}x  "
+        f"{'#' * round(30 * r['ms'] / total):<30}  {name(r['key'])}"
+        for r in rows
+    ]
+    head = f"{'time':>7} {'share':>5} {'looks':>6}\n" if rows else ""
+    return {
+        "by": by,
+        "rows": [{"key": r["key"], "focus_s": r["ms"] // 1000, "looks": r["looks"]} for r in rows],
+        "total_s": sum(r["ms"] for r in rows) // 1000,
+        "log": key,
+        "text": head + "".join(x + "\n" for x in lines),
+    }
+
+
 def now_ms() -> int:
     import time
 
     return int(time.time() * 1000)
 
 
-@tool("usage", ("session", "window", "group"))
-def usage_report(node: Node, session: Session | None = None, **_) -> Report:
+@tool(
+    "usage",
+    ("session", "window", "group"),
+    options={
+        "--by": {
+            "choices": ["group", "site", "page", "day", "hour"],
+            "default": None,
+            "help": "instead, total the time looked at per group, site, page, day or hour of the day, "
+            "over the whole log (closed tabs included)",
+        }
+    },
+)
+def usage_report(node: Node, session: Session | None = None, by: str | None = None, **_) -> Report:
     """Report when each tab was last looked at, how often, for how long, and its score, oldest first."""
     now = now_ms()
+    if by:
+        return _usage_by(node, session, by, now)
     rows, key = usage_rows(node, session, now)
     return {
         "tabs": [_public(r) for r in rows],

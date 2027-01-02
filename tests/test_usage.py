@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -523,3 +524,54 @@ def test_a_hash_route_names_a_page_and_an_anchor_does_not():
         "https://docs.example/#/documents/456"
     )
     assert usage.norm("https://docs.example/a#intro") == usage.norm("https://docs.example/a")
+
+
+def test_sound_keeps_a_look_going_while_idle():
+    looks = []
+    usage.fold(
+        [
+            sync(0, active=1, extra={1: {"audible": True}}),  # a video plays in A
+            {"t": 300 * S, "ev": "idle", "state": "idle"},  # no input, but A plays: still looking
+            {"t": 600 * S, "ev": "audio", "tab": 1, "on": False},  # the video ends: the look ends
+            {"t": 700 * S, "ev": "focus", "tab": 2, "win": 1},  # idle, silent: no look at B
+            {"t": 800 * S, "ev": "audio", "tab": 2, "on": True},  # B starts playing: looked at
+            {"t": 900 * S, "ev": "idle", "state": "active"},  # back: the same look goes on
+            {"t": 950 * S, "ev": "window", "win": None},
+        ],
+        1000 * S,
+        looks,
+    )
+    assert [(s // S, ms // S, url) for s, ms, url, _ in looks] == [
+        (0, 600, "https://a.example/x"),
+        (800, 150, "https://b.example"),
+    ]
+
+
+def test_usage_by_totals_the_whole_log_closed_tabs_included(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    now = int(time.mktime((2026, 1, 1, 0, 0, 0, 0, 0, -1))) * 1000  # local midnight
+    start = now - 10 * 60 * S  # 23:50 the day before
+    for e in [
+        sync(start, active=1),  # A, in work, for 20 minutes: across the hour and midnight
+        {"t": start + 1200 * S, "ev": "focus", "tab": 2, "win": 1},  # B, loose, 5 minutes
+        {"t": start + 1500 * S, "ev": "close", "tab": 2},
+        {"t": start + 1500 * S, "ev": "window", "win": None},
+    ]:
+        usage.append("brave", e)
+    s = model.Session(browser="brave", windows=[model.Window(items=[model.Tab(url="https://z.example")])])
+    f = tmp_path / "s.json"
+    f.write_text(model.dumps(s))
+    monkeypatch.setattr("time.time", lambda: (now + 3600 * S) / 1000)
+
+    def by(what):
+        cli.main(["usage", "-f", str(f), "--by", what, "--json"])
+        return [(r["key"], r["focus_s"], r["looks"]) for r in json.loads(capsys.readouterr().out)["rows"]]
+
+    assert by("group") == [("work", 1200, 1), (None, 300, 1)]
+    assert by("site") == [("a.example", 1200, 1), ("b.example", 300, 1)]  # B is closed, still counted
+    assert by("day") == [("2025-12-31", 600, 1), ("2026-01-01", 900, 1)]
+    assert by("hour") == [(0, 900, 1), (23, 600, 1)]
+    cli.main(["usage", "-f", str(f), "--by", "group"])
+    assert "[work]" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="whole log"):
+        cli.main(["usage", "-f", str(f), "w0", "--by", "site"])

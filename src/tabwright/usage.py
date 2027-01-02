@@ -8,7 +8,7 @@ the user only.
 Events, each with ``t`` (ms since epoch) and ``ev``:
 
 - ``sync``: the whole state on each connection: ``tabs`` ([{tab, win, url, title, group,
-  active, lastAccessed}]), ``groups`` ([{group, title, color}]), the ``focused`` window and
+  active, lastAccessed, audible}]), ``groups`` ([{group, title, color}]), the ``focused`` window and
   the ``idle`` state
 - ``focus``: ``tab`` became active in window ``win``
 - ``window``: window ``win`` gained focus (``null``: none of the browser's)
@@ -16,12 +16,13 @@ Events, each with ``t`` (ms since epoch) and ``ev``:
 - ``url``: tab ``tab`` (window ``win``, group ``group``) shows ``url`` titled ``title``
 - ``group``: tab ``tab`` moved to group ``group`` (-1: none)
 - ``groupinfo``: group ``group`` is titled ``title`` in ``color``
+- ``audio``: tab ``tab`` started (``on`` true) or stopped playing sound
 - ``close``: tab ``tab`` closed
 - ``replace``: tab ``old`` became tab ``tab`` (a prerendered page swapped in), now showing
   ``url`` titled ``title`` in window ``win``, group ``group``
 
 A page is looked at while its tab is the active tab of the focused window and the user is
-not idle. A page's score counts each look as a minute plus its length, halved for every
+not idle, or is idle while that tab plays sound (a video watched without touching anything). A page's score counts each look as a minute plus its length, halved for every
 ``HALF_LIFE_DAYS`` since: a page looked at for four minutes today scores 5, and one looked at
 for four minutes four weeks ago scores 1.25. Pages are keyed by URL without its fragment, trailing slash or ``utm_*`` query
 parameters, since a tab's id changes across restarts and a page's address does not.
@@ -108,8 +109,10 @@ class Page:
     address: str = ""  # the last full address it was seen at: the one to reopen
 
 
-def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
-    """Per page (keyed by ``norm``): when it was last used, how often, and for how long."""
+def fold(evs: Iterable[dict], now_ms: int | None = None, looks: list | None = None) -> dict[str, Page]:
+    """Per page (keyed by ``norm``): when it was last used, how often, and for how long. Given a
+    list as ``looks``, appends each look to it as (start ms, length ms, page key, group title or
+    None)."""
     now = now_ms or int(time.time() * 1000)
     pages: dict[str, Page] = {}
     tabs: dict[int, dict] = {}  # tab id -> {url, title, group}
@@ -117,6 +120,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
     active: dict[int, int] = {}  # window id -> its active tab
     focused: int | None = None
     idle = False
+    audible: set[int] = set()  # tabs playing sound
     cur: tuple[int, int] | None = None  # (tab looked at, since when)
     t = 0
 
@@ -149,12 +153,17 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             p.focus_ms += looked
             p.last_used = cur[1] + looked
             p.score += look_score(cur[1], looked, now)
+            if looks is not None:
+                g = groups.get(tabs.get(cur[0], {}).get("group", -1))
+                looks.append((cur[1], looked, p.url, g["title"] if g else None))
         cur = None
 
     def settle(at: int) -> None:
         """Start or end a look when what the user looks at has changed."""
         nonlocal cur
-        looked = active.get(focused) if focused is not None and not idle else None
+        looked = active.get(focused) if focused is not None else None
+        if idle and looked not in audible:
+            looked = None
         if cur and cur[0] == looked:
             return
         end(at)
@@ -179,6 +188,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
                 note_group(tab)
             groups = {g["group"]: g for g in e.get("groups", [])}
             active = {x["win"]: x["tab"] for x in e.get("tabs", []) if x.get("active")}
+            audible = {x["tab"] for x in e.get("tabs", []) if x.get("audible")}
             focused, idle = e.get("focused"), e.get("idle", "active") != "active"
             for x in e.get("tabs", []):
                 seen = int(x.get("lastAccessed") or 0)
@@ -193,6 +203,8 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             focused = e.get("win")
         elif ev == "idle":
             idle = e.get("state") != "active"
+        elif ev == "audio":
+            (audible.add if e.get("on") else audible.discard)(e["tab"])
         elif ev == "url":
             old = tabs.get(e["tab"], {}).get("url")
             if cur and cur[0] == e["tab"] and "url" in e and (not old or norm(old) != norm(e["url"])):
@@ -212,6 +224,9 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
             tabs.pop(e["old"], None)
             tabs[e["tab"]] = {**old, **{k: e[k] for k in ("url", "title", "group") if k in e}}
             active = {w: e["tab"] if a == e["old"] else a for w, a in active.items()}
+            if e["old"] in audible:
+                audible.discard(e["old"])
+                audible.add(e["tab"])
             note_group(e["tab"])
         elif ev == "group":
             tabs.setdefault(e["tab"], {})["group"] = e.get("group", -1)
@@ -227,6 +242,7 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
                 if g := (groups.get(v) if isinstance(v, int) else v):
                     p.group = {"title": g["title"], "color": g["color"]}
             tabs.pop(e["tab"], None)
+            audible.discard(e["tab"])
             active = {w: a for w, a in active.items() if a != e["tab"]}
         settle(t)
     if cur:  # still being looked at: count up to now
@@ -235,3 +251,41 @@ def fold(evs: Iterable[dict], now_ms: int | None = None) -> dict[str, Page]:
         if x.get("url") and (p := pages.get(norm(x["url"]))):
             p.closed = None
     return pages
+
+
+BY = ("group", "site", "page", "day", "hour")
+
+
+def totals(looks: list, by: str) -> list[dict]:
+    """Look time per group, site, page, day (local date) or hour of the day (local, 0-23): rows of
+    {key, ms, looks}. A look that spans midnight or the hour is split between the two; it counts
+    as one look where it starts. Days and hours in order, the rest most time first."""
+    rows: dict = {}
+
+    def add(key, ms: int, starts: bool) -> None:
+        r = rows.setdefault(key, {"key": key, "ms": 0, "looks": 0})
+        r["ms"] += ms
+        r["looks"] += starts
+
+    for start, ms, url, group in looks:
+        if by in ("day", "hour"):
+            t, end, first = start, start + ms, True
+            while t < end:
+                lt = time.localtime(t / 1000)
+                # the next local hour boundary (or midnight for days), by the wall clock
+                step = 3600_000 - (lt.tm_min * 60 + lt.tm_sec) * 1000 - t % 1000
+                if by == "day":
+                    step += (23 - lt.tm_hour) * 3600_000
+                cut = min(end, t + step)
+                add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, cut - t, first)
+                t, first = cut, False
+        elif by == "group":
+            add(group, ms, True)
+        elif by == "site":
+            add(urlsplit(url).netloc or url.split(":")[0], ms, True)
+        else:
+            add(url, ms, True)
+    out = list(rows.values())
+    if by in ("day", "hour"):
+        return sorted(out, key=lambda r: r["key"])
+    return sorted(out, key=lambda r: -r["ms"])
