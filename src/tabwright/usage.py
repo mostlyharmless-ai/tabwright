@@ -307,9 +307,9 @@ def totals(looks: list, by: str) -> list[dict]:
                 add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, 0, first)
             while t < end:
                 lt = time.localtime(t / 1000)
-                # to the next local hour: clock changes move the clock by whole hours, so its minutes
-                # and seconds still say how far that is; a date is then the date of each piece
-                cut = min(end, t + 3600_000 - (lt.tm_min * 60 + lt.tm_sec) * 1000 - t % 1000)
+                # to the next local quarter hour: every offset and clock change in use falls on one,
+                # so no piece spans a change; each piece then takes its local hour and date
+                cut = min(end, t + 900_000 - ((lt.tm_min % 15) * 60 + lt.tm_sec) * 1000 - t % 1000)
                 add(time.strftime("%Y-%m-%d", lt) if by == "day" else lt.tm_hour, cut - t, first)
                 t, first = cut, False
         elif by == "group":

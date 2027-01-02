@@ -766,3 +766,18 @@ def test_a_silent_replacement_does_not_inherit_sound():
         looks,
     )
     assert [(s // S, ms // S) for s, ms, *_ in looks] == [(0, 400), (900, 60)]
+
+
+@pytest.mark.skipif(not Path("/usr/share/zoneinfo/Pacific/Chatham").exists(), reason="no tz database")
+def test_hours_split_at_a_clock_change_within_the_hour(monkeypatch):
+    monkeypatch.setenv("TZ", "Pacific/Chatham")
+    time.tzset()
+    try:
+        start = (
+            int(time.mktime((2026, 9, 27, 2, 30, 0, 0, 0, -1))) * 1000
+        )  # at 02:45 the clock jumps to 03:45
+        rows = usage.totals([(start, 3600 * S, "https://a.example", None, True)], "hour")
+        assert [(r["key"], r["ms"] // 60_000) for r in rows] == [(2, 15), (3, 15), (4, 30)]
+    finally:
+        monkeypatch.undo()
+        time.tzset()
