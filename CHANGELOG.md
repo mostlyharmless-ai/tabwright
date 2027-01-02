@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (2026-12-31)
+## 0.4.0 (2027-01-01)
 
 Tabwright now learns which tabs you use, offers to close the ones you don't, and brings
 closed tabs back into their groups. Reload the companion after upgrading: it asks for two
